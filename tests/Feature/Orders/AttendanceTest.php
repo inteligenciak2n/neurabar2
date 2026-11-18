@@ -594,7 +594,7 @@ class AttendanceTest extends TestCase
                     'unit_price' => 12.50,
                 ],
             ],
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHas('placed_order_number', 1);
 
         $attendance = Attendance::withoutGlobalScopes()
             ->where('venue_id', $venue->id)

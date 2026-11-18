@@ -6,15 +6,14 @@ use PHPUnit\Framework\TestCase;
 
 class KdsHeaderTest extends TestCase
 {
-    public function test_kds_header_is_compact_with_live_badge_and_station_chips(): void
+    public function test_kds_header_is_compact_with_live_badge_and_actions(): void
     {
         $page = file_get_contents(dirname(__DIR__, 3).'/resources/js/Pages/Kitchen/Kds.vue');
 
         $this->assertNotFalse($page);
         $this->assertStringContainsString("__('Kitchen KDS')", $page);
         $this->assertStringContainsString("__('Live')", $page);
-        $this->assertStringContainsString("__('Show')", $page);
-        $this->assertStringContainsString('data-station-chip', $page);
+        $this->assertStringNotContainsString('data-station-chip', $page);
         $this->assertStringContainsString("__('Oldest first')", $page);
         $this->assertStringContainsString("__('up to 10 min')", $page);
         $this->assertStringContainsString("__('10 to 20 min')", $page);
@@ -43,7 +42,6 @@ class KdsHeaderTest extends TestCase
 
         $this->assertSame('Setor de preparo', $translations['Kitchen KDS']);
         $this->assertSame('Ao vivo', $translations['Live']);
-        $this->assertSame('Mostrar', $translations['Show']);
         $this->assertSame('Garçom', $translations['Waiter']);
         $this->assertSame('Chamados de garçom', $translations['Waiter calls']);
         $this->assertSame('Tela cheia', $translations['Full screen']);

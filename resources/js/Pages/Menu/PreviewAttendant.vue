@@ -4,6 +4,7 @@ import GuestLayout from '@/Layouts/GuestLayout.vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
+import AppConfirmModal from '@/Components/AppConfirmModal.vue';
 import ProductDetailDrawer from '@/Components/Guest/ProductDetailDrawer.vue';
 import GuestMenuCatalog from '@/Components/Guest/GuestMenuCatalog.vue';
 import NumberScrollPicker from '@/Components/NumberScrollPicker.vue';
@@ -94,6 +95,9 @@ const orderSuccessVisible = ref(false);
 const orderSuccessName = ref('');
 const orderSuccessTable = ref('');
 const orderSuccessTab = ref('');
+const orderSuccessNumber = ref('');
+const orderSuccessItems = ref([]);
+const orderSuccessTotal = ref(0);
 const cartsByContext = ref({});
 const tabLocationByTabId = ref({});
 const editingCartIndex = ref(null);
@@ -734,6 +738,55 @@ const sendOrderPayloads = () => pendingOrderGroups.value
     .map((group) => ({ group, payload: sendOrderPayloadFor(group) }))
     .filter(({ payload }) => payload.items.length || payload.combos.length);
 
+const successItemLabel = (item) => {
+    const name = String(item?.product_name ?? '').trim() || __('Item');
+    const variation = String(item?.variation_name ?? '').trim();
+
+    return variation ? `${name} (${variation})` : name;
+};
+
+const tabLabelForQueued = (group, payload) => {
+    if (group?.tabLabel) {
+        return group.tabLabel;
+    }
+
+    const tabId = payload?.tab_id || group?.tabId || selectedTabId.value;
+
+    return tabPickerItems.value.find((item) => String(item.id) === String(tabId))?.label
+        || selectedTabLabel.value
+        || '';
+};
+
+const snapshotQueuedOrder = (queued) => {
+    const lines = [];
+    const tabLabels = [];
+
+    queued.forEach(({ group, payload }) => {
+        const tabLabel = tabLabelForQueued(group, payload);
+
+        if (tabLabel && !tabLabels.includes(tabLabel)) {
+            tabLabels.push(tabLabel);
+        }
+
+        cartForGroup(group).forEach((item) => {
+            const quantity = Number(item.quantity) || 0;
+            const unit = Number(item.unit_price) || 0;
+
+            lines.push({
+                name: successItemLabel(item),
+                quantity,
+                total: unit * quantity,
+                tabLabel,
+            });
+        });
+    });
+
+    return { lines, tabLabels };
+};
+
+const formatOrderMoney = (value) =>
+    `R$ ${Number(value ?? 0).toFixed(2).replace('.', ',')}`;
+
 const clearCartForGroup = (group) => {
     const tabId = group?.tabId || selectedTabId.value;
     const key = cartKeyFor(selectedLocationId.value, tabId);
@@ -815,14 +868,18 @@ const sendOrder = () => {
 
     const placedForName = customerName.value.trim();
     const tableLabel = selectedLocationLabel.value || '';
-    const sentTabLabels = [];
+    const snapshot = snapshotQueuedOrder(queued);
+
+    orderSuccessName.value = placedForName;
+    orderSuccessTable.value = tableLabel;
+    orderSuccessTab.value = snapshot.tabLabels.join(', ') || selectedTabLabel.value || '';
+    orderSuccessItems.value = snapshot.lines;
+    orderSuccessTotal.value = snapshot.lines.reduce((sum, line) => sum + line.total, 0);
+    orderSuccessNumber.value = '';
 
     const postNext = (index) => {
         if (index >= queued.length) {
             persistSelectionMemory();
-            orderSuccessName.value = placedForName;
-            orderSuccessTable.value = tableLabel;
-            orderSuccessTab.value = sentTabLabels.join(', ') || selectedTabLabel.value || '';
             orderSuccessVisible.value = true;
 
             return;
@@ -833,9 +890,10 @@ const sendOrder = () => {
         router.post(route('attendances.take-order'), payload, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => {
-                if (group.tabLabel) {
-                    sentTabLabels.push(group.tabLabel);
+            onSuccess: (page) => {
+                const number = page?.props?.placed_order_number;
+                if (number != null && number !== '') {
+                    orderSuccessNumber.value = String(number).padStart(2, '0');
                 }
                 clearCartForGroup(group);
                 persistSelectionMemory();
@@ -857,12 +915,53 @@ const successHighlight = (value) => {
 
 const orderSuccessTableHighlight = computed(() => successHighlight(orderSuccessTable.value));
 const orderSuccessTabHighlight = computed(() => successHighlight(orderSuccessTab.value));
+const orderSuccessTabGroups = computed(() => {
+    const groups = [];
+    const byTab = new Map();
+
+    orderSuccessItems.value.forEach((line) => {
+        const key = String(line.tabLabel ?? '').trim();
+
+        if (!byTab.has(key)) {
+            const group = {
+                tabLabel: key,
+                tabHighlight: successHighlight(key),
+                lines: [],
+                total: 0,
+            };
+            byTab.set(key, group);
+            groups.push(group);
+        }
+
+        const group = byTab.get(key);
+        group.lines.push(line);
+        group.total += Number(line.total) || 0;
+    });
+
+    return groups;
+});
+const orderSuccessHasMultipleTabs = computed(() =>
+    orderSuccessTabGroups.value.filter((group) => group.tabLabel).length > 1,
+);
+const orderSuccessSubtitle = computed(() => {
+    if (orderSuccessNumber.value) {
+        return __('Order #:number · placed successfully', { number: orderSuccessNumber.value });
+    }
+
+    return __('placed successfully');
+});
+const SUCCESS_TAB_BADGE_CLASSES = [
+    'bg-violet-100 text-violet-700',
+    'bg-amber-100 text-amber-800',
+    'bg-sky-100 text-sky-700',
+    'bg-rose-100 text-rose-700',
+];
+const successTabBadgeClass = (index) =>
+    SUCCESS_TAB_BADGE_CLASSES[index % SUCCESS_TAB_BADGE_CLASSES.length];
 
 const closeOrderSuccess = () => {
-    orderSuccessVisible.value = false;
-    orderSuccessName.value = '';
-    orderSuccessTable.value = '';
-    orderSuccessTab.value = '';
+    resetWorkingContext();
+    nextTick(() => promptOrderContext());
 };
 
 const clearDraftCarts = () => {
@@ -884,6 +983,9 @@ const resetWorkingContext = () => {
     orderSuccessName.value = '';
     orderSuccessTable.value = '';
     orderSuccessTab.value = '';
+    orderSuccessNumber.value = '';
+    orderSuccessItems.value = [];
+    orderSuccessTotal.value = 0;
     clearDraftCarts();
 
     if (selectedChannelId.value) {
@@ -1659,15 +1761,31 @@ const attendanceItems = (attendance) =>
 
 const attendanceHasItems = (attendance) => attendanceItems(attendance).length > 0;
 
+const attendanceChannelId = (attendance) =>
+    attendance?.attendance_channel_id ?? attendance?.attendance_channel?.id ?? '';
+
+const attendanceBelongsToSelectedChannel = (attendance) =>
+    String(attendanceChannelId(attendance)) === String(selectedChannelId.value);
+
+const channelAttendances = computed(() =>
+    (props.attendances ?? []).filter(attendanceBelongsToSelectedChannel),
+);
+
 const attendancesForTab = (tabId) =>
-    (props.attendances ?? []).filter((attendance) =>
+    channelAttendances.value.filter((attendance) =>
         String(attendance.tab_id ?? attendance.tab?.id) === String(tabId),
     );
 
 const attendancesForLocation = (locationId) =>
-    (props.attendances ?? []).filter((attendance) =>
+    channelAttendances.value.filter((attendance) =>
         String(attendance.service_location_id ?? attendance.service_location?.id) === String(locationId),
     );
+
+const attendanceIdentifierLabel = (attendance) => {
+    const customer = attendanceCustomer(attendance);
+
+    return String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+};
 
 const statusTabOptions = computed(() =>
     (props.tabs ?? []).map((tab) => ({
@@ -1689,9 +1807,8 @@ const statusIdentifierOptions = computed(() => {
     const seen = new Set();
     const options = [];
 
-    (props.attendances ?? []).forEach((attendance) => {
-        const customer = attendanceCustomer(attendance);
-        const label = String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+    channelAttendances.value.forEach((attendance) => {
+        const label = attendanceIdentifierLabel(attendance);
         const key = label.toLowerCase();
 
         if (!label || seen.has(key)) {
@@ -1757,6 +1874,7 @@ const statusLocationPickerItems = computed(() => {
         ...items,
     ];
 });
+
 const statusIdentifierPickerItems = computed(() => groupStatusPickerItems(statusIdentifierOptions.value));
 
 const locateStatusLocationForTab = (tabId) => {
@@ -1836,12 +1954,11 @@ const visibleStatusAttendances = computed(() => {
     }
 
     if (statusLookupBy.value === 'identifier' && statusIdentifierId.value) {
-        return (props.attendances ?? []).filter((attendance) => {
-            const customer = attendanceCustomer(attendance);
-            const label = String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+        const selected = String(statusIdentifierId.value).trim().toLowerCase();
 
-            return label === String(statusIdentifierId.value);
-        });
+        return channelAttendances.value.filter((attendance) =>
+            attendanceIdentifierLabel(attendance).toLowerCase() === selected,
+        );
     }
 
     return [];
@@ -1914,6 +2031,54 @@ const undeliveredItems = (attendance) => attendanceItems(attendance).filter((ite
 const deliveredItems = (attendance) => attendanceItems(attendance).filter((item) => itemIsDelivered(item));
 
 const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
+
+const actingItemId = ref('');
+const itemToDelete = ref(null);
+
+const reloadStatusAttendances = () => {
+    router.reload({
+        only: ['attendances'],
+        preserveScroll: true,
+        onFinish: () => {
+            actingItemId.value = '';
+        },
+    });
+};
+
+const markItemReady = (item) => {
+    if (!item?.id || itemIsDelivered(item)) {
+        return;
+    }
+
+    actingItemId.value = item.id;
+    router.put(route('orders.items.ready', item.id), {}, {
+        preserveScroll: true,
+        onSuccess: reloadStatusAttendances,
+        onError: () => { actingItemId.value = ''; },
+        onFinish: () => { actingItemId.value = ''; },
+    });
+};
+
+const confirmDeleteItem = (item) => {
+    itemToDelete.value = item;
+};
+
+const deleteConfirmedItem = () => {
+    const item = itemToDelete.value;
+    itemToDelete.value = null;
+
+    if (!item?.id) {
+        return;
+    }
+
+    actingItemId.value = item.id;
+    router.delete(route('orders.items.destroy', item.id), {
+        preserveScroll: true,
+        onSuccess: reloadStatusAttendances,
+        onError: () => { actingItemId.value = ''; },
+        onFinish: () => { actingItemId.value = ''; },
+    });
+};
 </script>
 
 <template>
@@ -2130,15 +2295,36 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                         v-for="item in undeliveredItems(card.attendance)"
                                         :key="item.id"
                                         class="flex items-center justify-between gap-2 py-1.5"
+                                        data-status-item
                                     >
                                         <p class="min-w-0 truncate text-sm font-medium text-ocean-deep">
                                             {{ item.quantity }}× {{ itemName(item) }}
                                         </p>
-                                        <AppBadge
-                                            v-if="item.preparation_status"
-                                            :label="item.preparation_status.name"
-                                            :color="item.preparation_status.color"
-                                        />
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <AppBadge
+                                                v-if="item.preparation_status"
+                                                :label="item.preparation_status.name"
+                                                :color="item.preparation_status.color"
+                                            />
+                                            <button
+                                                type="button"
+                                                data-mark-ready
+                                                class="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="markItemReady(item)"
+                                            >
+                                                {{ __('Ready') }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                data-delete-item
+                                                class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="confirmDeleteItem(item)"
+                                            >
+                                                {{ __('Delete') }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </section>
@@ -2149,15 +2335,27 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                         v-for="item in deliveredItems(card.attendance)"
                                         :key="item.id"
                                         class="flex items-center justify-between gap-2 py-1.5"
+                                        data-status-item
                                     >
                                         <p class="min-w-0 truncate text-sm text-muted-foreground line-through">
                                             {{ item.quantity }}× {{ itemName(item) }}
                                         </p>
-                                        <AppBadge
-                                            v-if="item.preparation_status"
-                                            :label="item.preparation_status.name"
-                                            :color="item.preparation_status.color"
-                                        />
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <AppBadge
+                                                v-if="item.preparation_status"
+                                                :label="item.preparation_status.name"
+                                                :color="item.preparation_status.color"
+                                            />
+                                            <button
+                                                type="button"
+                                                data-delete-item
+                                                class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="confirmDeleteItem(item)"
+                                            >
+                                                {{ __('Delete') }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </section>
@@ -2531,39 +2729,137 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
         <div
             v-if="orderSuccessVisible"
             data-order-success
-            class="fixed inset-0 z-[60] flex items-center justify-center bg-white px-6"
+            class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-200/80 px-4"
         >
-            <div class="w-full max-w-sm text-center">
-                <p class="font-heading text-2xl font-bold leading-tight text-ocean-deep">{{ __('Order') }}</p>
-                <div v-if="orderSuccessTableHighlight" class="mt-8">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">{{ __('Table') }}</p>
-                    <p
-                        data-order-success-table
-                        class="mt-1 font-heading text-[clamp(3.5rem,18vw,6.5rem)] font-bold leading-none text-ocean-deep"
-                    >
-                        {{ orderSuccessTableHighlight }}
-                    </p>
+            <div class="w-full max-w-sm rounded-[28px] bg-white p-6 text-center shadow-xl">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2 border-emerald-500 text-emerald-500" aria-hidden="true">
+                    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
                 </div>
-                <div v-if="orderSuccessTabHighlight" class="mt-6">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">{{ __('Tab') }}</p>
-                    <p
-                        data-order-success-tab
-                        class="mt-1 font-heading text-[clamp(3.5rem,18vw,6.5rem)] font-bold leading-none text-ocean-deep"
+                <p class="mt-4 font-heading text-2xl font-bold leading-tight text-ocean-deep">{{ __('Order sent') }}</p>
+                <p class="mt-1 text-sm text-muted-foreground">{{ orderSuccessSubtitle }}</p>
+                <div
+                    v-if="orderSuccessHasMultipleTabs"
+                    data-order-success-multi-tabs
+                    class="mt-5"
+                >
+                    <div class="flex items-center justify-between gap-3 rounded-2xl bg-slate-100 px-4 py-3">
+                        <div class="min-w-0 text-left">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Table') }}</p>
+                            <p data-order-success-tab-count class="mt-1 text-sm text-muted-foreground">
+                                {{ __(':count tabs in this order', { count: orderSuccessTabGroups.length }) }}
+                            </p>
+                        </div>
+                        <p
+                            v-if="orderSuccessTableHighlight"
+                            data-order-success-table
+                            class="font-heading text-5xl font-bold leading-none text-ocean-deep"
+                        >
+                            {{ orderSuccessTableHighlight }}
+                        </p>
+                    </div>
+                </div>
+                <div
+                    v-else-if="orderSuccessTableHighlight || orderSuccessTabHighlight"
+                    class="mt-5 flex gap-2"
+                >
+                    <div
+                        v-if="orderSuccessTableHighlight"
+                        class="min-w-0 flex-1 rounded-2xl bg-slate-100 px-3 py-4"
                     >
-                        {{ orderSuccessTabHighlight }}
-                    </p>
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Table') }}</p>
+                        <p
+                            data-order-success-table
+                            class="mt-1 font-heading text-5xl font-bold leading-none text-ocean-deep"
+                        >
+                            {{ orderSuccessTableHighlight }}
+                        </p>
+                    </div>
+                    <div
+                        v-if="orderSuccessTabHighlight"
+                        class="min-w-0 flex-1 rounded-2xl bg-slate-100 px-3 py-4"
+                    >
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Tab') }}</p>
+                        <p
+                            data-order-success-tab
+                            class="mt-1 font-heading text-5xl font-bold leading-none text-ocean-deep"
+                        >
+                            {{ orderSuccessTabHighlight }}
+                        </p>
+                    </div>
                 </div>
                 <p
                     v-else-if="orderSuccessName"
-                    class="mt-6 font-heading text-3xl font-bold leading-tight text-ocean-deep"
+                    class="mt-5 font-heading text-3xl font-bold leading-tight text-ocean-deep"
                 >
                     {{ orderSuccessName }}
                 </p>
-                <p class="mt-6 text-lg font-medium text-ocean-deep">{{ __('placed successfully') }}</p>
+                <div v-if="orderSuccessItems.length" data-order-success-items class="mt-6 text-left">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Order items') }}</p>
+                    <div class="mt-2 overflow-hidden rounded-2xl bg-slate-50">
+                        <template v-if="orderSuccessHasMultipleTabs">
+                            <template v-for="(group, groupIndex) in orderSuccessTabGroups" :key="group.tabLabel || groupIndex">
+                                <div
+                                    v-for="(line, index) in group.lines"
+                                    :key="`${group.tabLabel}-${line.name}-${index}`"
+                                    class="flex items-start justify-between gap-2 px-3 py-2.5"
+                                    :class="groupIndex || index ? 'border-t border-white' : ''"
+                                >
+                                    <p class="min-w-0 text-sm font-medium leading-snug text-ocean-deep">
+                                        <span
+                                            class="mr-1.5 inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                                            :class="successTabBadgeClass(groupIndex)"
+                                        >{{ __('Tab') }} {{ group.tabHighlight || group.tabLabel }}</span>
+                                        <span
+                                            class="mr-1 inline-flex min-w-6 items-center justify-center rounded px-1 text-xs font-bold"
+                                            :class="Number(line.quantity) > 1 ? 'bg-teal-500 text-white' : 'text-muted-foreground'"
+                                        >{{ line.quantity }}×</span>
+                                        {{ line.name }}
+                                    </p>
+                                    <span class="shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ocean-deep">{{ formatOrderMoney(line.total) }}</span>
+                                </div>
+                            </template>
+                        </template>
+                        <template v-else>
+                            <div
+                                v-for="(line, index) in orderSuccessItems"
+                                :key="`${line.name}-${index}`"
+                                class="flex items-center justify-between gap-2 px-3 py-2.5"
+                                :class="index ? 'border-t border-white' : ''"
+                            >
+                                <p class="min-w-0 truncate text-sm font-medium text-ocean-deep">
+                                    <span
+                                        class="mr-1.5 inline-flex min-w-6 items-center justify-center rounded px-1.5 text-xs font-bold"
+                                        :class="Number(line.quantity) > 1 ? 'bg-teal-500 text-white' : 'text-muted-foreground'"
+                                    >{{ line.quantity }}×</span>
+                                    {{ line.name }}
+                                </p>
+                                <span class="shrink-0 text-sm font-semibold tabular-nums text-ocean-deep">{{ formatOrderMoney(line.total) }}</span>
+                            </div>
+                        </template>
+                    </div>
+                    <div v-if="orderSuccessHasMultipleTabs" class="mt-3 space-y-1 px-1">
+                        <div
+                            v-for="group in orderSuccessTabGroups"
+                            :key="`total-${group.tabLabel}`"
+                            class="flex items-center justify-between"
+                        >
+                            <p class="text-sm text-muted-foreground">{{ __('Tab') }} {{ group.tabHighlight || group.tabLabel }}</p>
+                            <p class="text-sm tabular-nums text-muted-foreground">{{ formatOrderMoney(group.total) }}</p>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center justify-between px-1">
+                        <p class="text-sm text-muted-foreground">{{ __('Order total') }}</p>
+                        <p data-order-success-total class="font-heading text-xl font-bold tabular-nums text-ocean-deep">
+                            {{ formatOrderMoney(orderSuccessTotal) }}
+                        </p>
+                    </div>
+                </div>
                 <AppButton
                     data-order-success-ok
                     size="lg"
-                    class="mt-8 min-h-12 w-full text-lg"
+                    class="mt-6 min-h-12 w-full rounded-xl bg-ocean-deep text-lg text-white hover:bg-ocean-deep"
                     @click="closeOrderSuccess"
                 >
                     {{ __('OK') }}
@@ -2588,6 +2884,16 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
             @add-to-cart="addToCart"
             @remove-item="removeEditingItem"
             @change-tab="changeEditingItemTab"
+        />
+
+        <AppConfirmModal
+            :show="Boolean(itemToDelete)"
+            :title="__('Delete')"
+            :message="__('Delete this item from the order?')"
+            :confirm-label="__('Delete')"
+            variant="destructive"
+            @confirm="deleteConfirmedItem"
+            @cancel="itemToDelete = null"
         />
     </component>
 </template>

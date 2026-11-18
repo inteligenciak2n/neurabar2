@@ -40,9 +40,9 @@ class AttendanceController extends Controller
 
     public function takeOrder(StoreAttendantOrderRequest $request, TakeAttendantOrderAction $action): RedirectResponse
     {
-        $action->execute(app('tenant'), $request);
+        $order = $action->execute(app('tenant'), $request);
 
-        return back();
+        return back()->with('placed_order_number', $order->order_number);
     }
 
     public function store(StoreAttendanceRequest $request, OpenAttendanceAction $action)

@@ -139,6 +139,8 @@ abstract class TestCase extends BaseTestCase
         'service_requests',
         'payments',
         'payment_items',
+        'cover_charge_options',
+        'table_credit_entries',
         'delivery_fee_zones',
         'delivery_orders',
         'delivery_order_payment_methods',

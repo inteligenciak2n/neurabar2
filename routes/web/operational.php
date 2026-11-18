@@ -21,6 +21,7 @@ use App\Http\Controllers\Orders\AttendanceController;
 use App\Http\Controllers\Orders\AttendantNeighborhoodController;
 use App\Http\Controllers\Orders\AttendantServiceLocationController;
 use App\Http\Controllers\Orders\OrderController;
+use App\Http\Controllers\Orders\OrderItemController;
 use App\Http\Controllers\Orders\ServiceRequestController;
 use App\Http\Controllers\Orders\VenueCustomerLookupController;
 use App\Http\Controllers\Payment\PaymentController;
@@ -136,6 +137,8 @@ Route::middleware([
 
     // Order Taker
     Route::get('/orders/take/{attendance}', [OrderController::class, 'create'])->name('orders.take')->middleware('module:menu');
+    Route::put('/orders/items/{item}/ready', [OrderItemController::class, 'markReady'])->name('orders.items.ready')->middleware('module:menu');
+    Route::delete('/orders/items/{item}', [OrderItemController::class, 'destroy'])->name('orders.items.destroy')->middleware('module:menu');
 
     // Service requests — shared by the Direct Garçom panel and the Attendances panel,
     // deliberately outside module:direct_waiter/module:taker (ServiceRequest is already

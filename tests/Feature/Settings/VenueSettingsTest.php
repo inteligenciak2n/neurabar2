@@ -20,6 +20,8 @@ class VenueSettingsTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Settings/General')
                 ->has('settings')
+                ->has('coverChargeOptions')
+                ->has('suggestedCoverOptions')
                 ->has('venue.require_table')
                 ->has('venue.require_geolocation')
                 ->has('venue.latitude')
@@ -97,6 +99,38 @@ class VenueSettingsTest extends TestCase
         $this->put(route('settings.general.update'), [
             'service_fee_percent' => '150',
         ])->assertSessionHasErrors('service_fee_percent');
+    }
+
+    public function test_owner_can_create_cover_charge_options_by_category(): void
+    {
+        $venue = Venue::factory()->create(['active' => true]);
+        $this->loginAs(UserRole::Owner, $venue);
+
+        $this->put(route('settings.general.update'), [
+            'cover_charge' => '0',
+            'service_fee_percent' => '10.00',
+            'cover_charge_options' => [
+                ['name' => 'Homem', 'amount' => '79.90'],
+                ['name' => 'Criança', 'amount' => '39.90'],
+                ['name' => 'Isento', 'amount' => '0'],
+            ],
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('cover_charge_options', [
+            'venue_id' => $venue->id,
+            'name' => 'Homem',
+            'amount' => 79.90,
+        ]);
+        $this->assertDatabaseHas('cover_charge_options', [
+            'venue_id' => $venue->id,
+            'name' => 'Criança',
+            'amount' => 39.90,
+        ]);
+        $this->assertDatabaseHas('cover_charge_options', [
+            'venue_id' => $venue->id,
+            'name' => 'Isento',
+            'amount' => 0,
+        ]);
     }
 
     public function test_attendant_cannot_access_general_settings(): void

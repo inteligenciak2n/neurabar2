@@ -27,7 +27,10 @@ class DashboardController
             ->count();
 
         $todaysRevenue = Payment::today()
-            ->whereHas('attendance', fn ($q) => $q->where('venue_id', $venueId))
+            ->whereHas(
+                'attendance',
+                fn ($q) => $q->where('venue_id', $venueId)->where('status', AttendanceStatus::Closed)
+            )
             ->sum('grand_total');
 
         $attendancesList = Attendance::open()

@@ -34,7 +34,6 @@ const showStationPicker = ref(false);
 const pickerMode = ref('open');
 const draftStationIds = ref([]);
 const selectedStationIds = ref([]);
-const hiddenStationIds = ref([]);
 const now = ref(Date.now());
 const isFullscreen = ref(false);
 
@@ -124,10 +123,6 @@ function stationLabel(station) {
     return isWaiterCaller(station) ? __('Waiter caller (text message)') : station.name;
 }
 
-function stationChipLabel(station) {
-    return isWaiterCaller(station) ? __('Waiter') : station.name;
-}
-
 function stationColumnLabel(station) {
     return isWaiterCaller(station) ? __('Waiter calls') : station.name;
 }
@@ -138,26 +133,6 @@ function stationCount(station) {
 
 function getItemsForStation(stationId) {
     return props.openItems?.[stationId] ?? [];
-}
-
-function isStationVisible(station) {
-    return !hiddenStationIds.value.includes(String(station.id));
-}
-
-function toggleStationVisibility(stationId) {
-    const key = String(stationId);
-
-    if (hiddenStationIds.value.includes(key)) {
-        hiddenStationIds.value = hiddenStationIds.value.filter((id) => id !== key);
-
-        return;
-    }
-
-    if (visibleStations.value.length <= 1) {
-        return;
-    }
-
-    hiddenStationIds.value = [...hiddenStationIds.value, key];
 }
 
 const sortedStatuses = computed(() =>
@@ -573,7 +548,6 @@ const allStations = computed(() => {
     return list.filter((station) => allowed.has(String(station.id)));
 });
 
-const visibleStations = computed(() => allStations.value.filter((station) => isStationVisible(station)));
 </script>
 
 <template>
@@ -589,20 +563,6 @@ const visibleStations = computed(() => allStations.value.filter((station) => isS
                         </span>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-xs font-medium text-muted-foreground">{{ __('Show') }}:</span>
-                        <button
-                            v-for="station in selectableStations"
-                            :key="station.id"
-                            type="button"
-                            data-station-chip
-                            class="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
-                            :class="isStationVisible(station)
-                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                                : 'bg-white text-slate-600 ring-1 ring-border dark:bg-gray-800 dark:text-gray-300'"
-                            @click="toggleStationVisibility(station.id)"
-                        >
-                            {{ stationChipLabel(station) }}
-                        </button>
                         <button
                             v-if="!isDedicatedDisplay"
                             type="button"
@@ -692,9 +652,9 @@ const visibleStations = computed(() => allStations.value.filter((station) => isS
             <div
                 v-else
                 class="grid gap-4"
-                :style="`grid-template-columns: repeat(${visibleStations.length || 1}, minmax(260px, 1fr))`"
+                :style="`grid-template-columns: repeat(${allStations.length || 1}, minmax(260px, 1fr))`"
             >
-                <div v-for="station in visibleStations" :key="station.id" class="flex flex-col gap-3">
+                <div v-for="station in allStations" :key="station.id" class="flex flex-col gap-3">
                     <div class="sticky top-36 z-10 flex items-center justify-between px-1">
                         <span class="inline-flex items-center gap-1.5 font-heading text-sm font-semibold text-slate-700 dark:text-gray-100">
                             <svg v-if="isWaiterCaller(station)" class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

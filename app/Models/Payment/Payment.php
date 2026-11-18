@@ -27,6 +27,9 @@ class Payment extends Model
         'delivery_fee_total',
         'grand_total',
         'party_size',
+        'apply_cover',
+        'apply_service_fee',
+        'cover_quantities',
         'created_by',
     ];
 
@@ -39,6 +42,9 @@ class Payment extends Model
             'delivery_fee_total' => 'decimal:2',
             'grand_total' => 'decimal:2',
             'party_size' => 'integer',
+            'apply_cover' => 'boolean',
+            'apply_service_fee' => 'boolean',
+            'cover_quantities' => 'array',
         ];
     }
 
@@ -55,6 +61,25 @@ class Payment extends Model
     public function paymentItems(): HasMany
     {
         return $this->hasMany(PaymentItem::class);
+    }
+
+    public function paidAmount(): float
+    {
+        if ($this->relationLoaded('paymentItems')) {
+            return round((float) $this->paymentItems->sum('amount'), 2);
+        }
+
+        return round((float) $this->paymentItems()->sum('amount'), 2);
+    }
+
+    public function remainingAmount(): float
+    {
+        return round(max((float) $this->grand_total - $this->paidAmount(), 0), 2);
+    }
+
+    public function isSettled(): bool
+    {
+        return $this->remainingAmount() <= 0.01;
     }
 
     public function scopeToday(Builder $query): Builder

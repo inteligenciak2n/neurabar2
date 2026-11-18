@@ -3,15 +3,33 @@ import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import SettingsSectionHeader from '@/Components/SettingsSectionHeader.vue';
 import AppCard from '@/Components/AppCard.vue';
 import { useAutosaveForm } from '@/Composables/useAutosaveForm';
+import { useSettingsEditing } from '@/Composables/useSettingsEditing';
 import { useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps({
     settings: Object,
     venue: Object,
+    coverChargeOptions: {
+        type: Array,
+        default: () => [],
+    },
+    suggestedCoverOptions: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+const emptyCoverOption = () => ({ id: null, name: '', amount: '0.00', namedAsText: false });
 
 const form = useForm({
     cover_charge: props.settings?.cover_charge ?? '',
+    cover_charge_options: (props.coverChargeOptions ?? []).map((option) => ({
+        id: option.id,
+        name: option.name,
+        amount: option.amount,
+        namedAsText: Boolean(String(option.name ?? '').trim()),
+    })),
     service_fee_percent: props.settings?.service_fee_percent ?? '',
     table_count: props.settings?.table_count ?? '',
     require_table: props.venue?.require_table ?? false,
@@ -29,7 +47,39 @@ const submit = () => {
     });
 };
 
-useAutosaveForm(form, submit);
+const { persist } = useAutosaveForm(form, submit);
+const { enableEditing } = useSettingsEditing();
+
+const usedCoverNames = computed(() =>
+    form.cover_charge_options
+        .map((option) => String(option.name ?? '').trim().toLowerCase())
+        .filter(Boolean),
+);
+
+const availableCoverSuggestions = computed(() =>
+    (props.suggestedCoverOptions ?? []).filter(
+        (name) => !usedCoverNames.value.includes(String(name).trim().toLowerCase()),
+    ),
+);
+
+const addCoverOption = (name = '') => {
+    enableEditing();
+    form.cover_charge_options.push({
+        ...emptyCoverOption(),
+        name,
+        namedAsText: String(name).trim() !== '',
+    });
+
+    if (String(name).trim() !== '') {
+        persist();
+    }
+};
+
+const removeCoverOption = (index) => {
+    enableEditing();
+    form.cover_charge_options.splice(index, 1);
+    persist();
+};
 </script>
 
 <template>
@@ -73,6 +123,77 @@ useAutosaveForm(form, submit);
                         <p class="mt-1 text-xs text-muted-foreground dark:text-gray-400">{{ __('Fee charged on the products from the menu.') }}</p>
                         <p v-if="form.errors.service_fee_percent" class="mt-1 text-xs text-destructive">{{ form.errors.service_fee_percent }}</p>
                     </div>
+                </div>
+
+                <div class="mt-6 border-t border-border pt-5 dark:border-gray-700" data-cover-options>
+                    <p class="text-sm font-medium text-ocean-deep dark:text-gray-100">{{ __('Cover options by category') }}</p>
+                    <p class="mt-1 text-xs text-muted-foreground dark:text-gray-400">{{ __('Use this for buffet or cover prices that change by person, such as man, woman, child, senior or exempt.') }}</p>
+
+                    <p v-if="availableCoverSuggestions.length" class="mt-3 text-sm text-ocean-deep dark:text-gray-100">
+                        <template v-for="(name, index) in availableCoverSuggestions" :key="name">
+                            <button
+                                type="button"
+                                data-enable-editing
+                                data-cover-suggestion
+                                class="text-sm text-ocean-deep underline-offset-2 hover:underline dark:text-gray-100"
+                                @click="addCoverOption(name)"
+                            >{{ name }}</button><span v-if="index < availableCoverSuggestions.length - 1" class="text-muted-foreground">, </span>
+                        </template>
+                    </p>
+
+                    <div v-if="form.cover_charge_options.length" class="mt-4 space-y-2">
+                        <div
+                            v-for="(option, index) in form.cover_charge_options"
+                            :key="option.id || `new-${index}`"
+                            data-cover-option-row
+                            class="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2"
+                        >
+                            <p
+                                v-if="option.namedAsText"
+                                data-cover-option-name
+                                class="text-sm text-ocean-deep dark:text-gray-100"
+                            >
+                                {{ option.name }}
+                            </p>
+                            <input
+                                v-else
+                                v-model="option.name"
+                                type="text"
+                                maxlength="80"
+                                data-enable-editing
+                                :placeholder="__('e.g. Child')"
+                                class="w-full rounded-md border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100"
+                            />
+                            <input
+                                v-model="option.amount"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                data-enable-editing
+                                :placeholder="__('0.00')"
+                                class="w-full rounded-md border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100"
+                            />
+                            <button
+                                type="button"
+                                data-enable-editing
+                                class="text-sm text-destructive hover:underline"
+                                @click="removeCoverOption(index)"
+                            >
+                                {{ __('Remove') }}
+                            </button>
+                        </div>
+                    </div>
+                    <p v-if="form.errors.cover_charge_options" class="mt-2 text-xs text-destructive">{{ form.errors.cover_charge_options }}</p>
+
+                    <button
+                        type="button"
+                        data-enable-editing
+                        data-add-cover-option
+                        class="mt-4 text-sm font-medium text-primary hover:underline"
+                        @click="addCoverOption()"
+                    >
+                        + {{ __('Add cover option') }}
+                    </button>
                 </div>
             </AppCard>
 

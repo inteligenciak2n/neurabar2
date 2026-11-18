@@ -16,6 +16,10 @@ class UpdateVenueSettingsRequest extends FormRequest
     {
         return [
             'cover_charge' => ['nullable', 'numeric', 'min:0'],
+            'cover_charge_options' => ['sometimes', 'array'],
+            'cover_charge_options.*.id' => ['nullable', 'uuid'],
+            'cover_charge_options.*.name' => ['nullable', 'string', 'max:80'],
+            'cover_charge_options.*.amount' => ['nullable', 'numeric', 'min:0'],
             'service_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'table_count' => ['nullable', 'integer', 'min:0'],
             'require_table' => ['sometimes', 'boolean'],

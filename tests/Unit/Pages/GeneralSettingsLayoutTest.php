@@ -36,5 +36,20 @@ class GeneralSettingsLayoutTest extends TestCase
         $this->assertSame('Essa informação ajuda o garçom a localizar a mesa ao anotar o pedido.', $translations['This information helps the waiter find the table when taking the order.']);
         $this->assertSame('Taxa de couvert (R$)', $translations['Cover Charge (R$)']);
         $this->assertSame('Informe se há taxa de couvert ou entrada, fixa para todos os clientes.', $translations['Enter the establishment cover charge or entry fee if it applies equally to all customers.']);
+        $this->assertStringContainsString('data-cover-options', $page);
+        $this->assertStringContainsString('data-add-cover-option', $page);
+        $this->assertStringContainsString('data-cover-suggestion', $page);
+        $this->assertStringContainsString('data-cover-option-name', $page);
+        $this->assertStringNotContainsString('rounded-full border border-border px-3 py-1', $page);
+        $this->assertStringContainsString('addCoverOption', $page);
+        $this->assertStringContainsString('cover_charge_options', $page);
+        $this->assertStringContainsString("__('Cover options by category')", $page);
+        $this->assertStringContainsString("__('Add cover option')", $page);
+        $this->assertSame('Opções de couvert por categoria', $translations['Cover options by category']);
+        $this->assertSame('Adicionar opção de couvert', $translations['Add cover option']);
+        $this->assertSame(
+            'Use para buffet livre ou couvert com preço por pessoa, como homem, mulher, criança, idoso ou isento.',
+            $translations['Use this for buffet or cover prices that change by person, such as man, woman, child, senior or exempt.'],
+        );
     }
 }

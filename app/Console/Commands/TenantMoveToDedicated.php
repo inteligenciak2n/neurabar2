@@ -137,6 +137,7 @@ class TenantMoveToDedicated extends Command
             'order_item_modifiers',
             'payments',
             'payment_items',
+            'table_credit_entries',
         ];
     }
 
@@ -154,6 +155,7 @@ class TenantMoveToDedicated extends Command
             'products', 'product_variations', 'modifier_groups', 'modifier_options',
             'product_modifier_group', 'combos', 'combo_items', 'venue_customers', 'venue_customer_addresses', 'attendances',
             'payments',
+            'table_credit_entries',
         ];
 
         foreach ($tablesWithVenueId as $table) {
