@@ -190,6 +190,14 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertStringContainsString('pendingOrderGroups', $page);
         $this->assertStringContainsString('sendOrderPayloads', $page);
         $this->assertStringContainsString('sendOrderPayloadFor', $page);
+        $this->assertStringContainsString('sendOrderBatchPayload', $page);
+        $this->assertStringContainsString('sendingOrder', $page);
+        $this->assertStringContainsString("only: ['attendances', 'placed_order_number']", $page);
+        $this->assertStringContainsString('savePendingOrderSuccess', $page);
+        $this->assertStringContainsString('restoreFlashedOrderSuccess', $page);
+        $this->assertStringContainsString('showOrderSuccessModal', $page);
+        $this->assertStringContainsString("__('Sending...')", $page);
+        $this->assertStringNotContainsString('postNext', $page);
         $this->assertStringContainsString('group.lines.length > 0', $page);
         $this->assertStringContainsString('preserveState: true', $page);
         $this->assertStringNotContainsString("__('New Order')", $page);
@@ -203,6 +211,11 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertStringContainsString('data-order-success-total', $page);
         $this->assertStringContainsString('data-order-success-multi-tabs', $page);
         $this->assertStringContainsString('data-order-success-tab-count', $page);
+        $this->assertMatchesRegularExpression(
+            '/data-order-success-multi-tabs[\s\S]*?text-right[\s\S]*?__\([\'"`]Table[\'"`]\)'
+            .'[\s\S]*?data-order-success-table[\s\S]*?text-5xl[\s\S]*?orderSuccessTableHighlight/',
+            $page,
+        );
         $this->assertStringContainsString('orderSuccessTable', $page);
         $this->assertStringContainsString('orderSuccessTab', $page);
         $this->assertStringContainsString('orderSuccessHasMultipleTabs', $page);
@@ -215,6 +228,10 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertStringContainsString("__('Tab')", $page);
         $this->assertStringContainsString("__('Order sent')", $page);
         $this->assertStringContainsString("__('Order items')", $page);
+        $this->assertStringContainsString("__('Tabs summary')", $page);
+        $this->assertStringContainsString('data-order-success-tab-column-header', $page);
+        $this->assertStringContainsString('data-order-success-tab-badge', $page);
+        $this->assertStringContainsString('data-order-success-tab-summary', $page);
         $this->assertStringContainsString("__('Order total')", $page);
         $this->assertStringContainsString("__('placed successfully')", $page);
         $this->assertStringContainsString("__('OK')", $page);
@@ -237,8 +254,31 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertStringContainsString('moveOrderLineToTab', $page);
         $this->assertStringContainsString('groupedTabPickerItems', $page);
         $this->assertStringContainsString('warnIfTabOnOtherLocation', $page);
-        $this->assertStringContainsString('data-new-tab-legend', $page);
+        $this->assertStringContainsString('data-location-picker', $page);
+        $this->assertStringContainsString('data-location-picker-search', $page);
+        $this->assertStringContainsString('data-location-picker-free', $page);
+        $this->assertStringContainsString('data-location-picker-occupied', $page);
+        $this->assertStringContainsString('data-location-picker-hint', $page);
+        $this->assertStringContainsString("__('Select table')", $page);
+        $this->assertStringContainsString("__('Type the table number')", $page);
+        $this->assertStringContainsString("__('Free tables')", $page);
+        $this->assertStringContainsString("__('Occupied tables')", $page);
+        $this->assertStringContainsString("__('Tap a table')", $page);
+        $this->assertStringContainsString('data-tab-picker-search', $page);
+        $this->assertStringContainsString('data-tab-picker-next-free', $page);
+        $this->assertStringContainsString('data-tab-picker-table', $page);
+        $this->assertStringContainsString('data-tab-picker-free', $page);
+        $this->assertStringContainsString('data-tab-picker-other-tables', $page);
+        $this->assertStringContainsString('data-tab-picker-toggle-free', $page);
+        $this->assertStringContainsString('pickerTileTextClass', $page);
         $this->assertStringContainsString('bg-emerald-600', $page);
+        $this->assertStringContainsString("__('Choose tab')", $page);
+        $this->assertStringContainsString("__('Type the tab number')", $page);
+        $this->assertStringContainsString("__('Next free: :tab'", $page);
+        $this->assertStringContainsString("__('From this table')", $page);
+        $this->assertStringContainsString("__('Free')", $page);
+        $this->assertStringContainsString("__('See all free')", $page);
+        $this->assertStringContainsString("__('On other tables')", $page);
         $this->assertStringContainsString("__('New tab')", $page);
         $this->assertStringContainsString("__('New tabs')", $page);
         $this->assertStringContainsString("__('Move to tab')", $page);
@@ -340,6 +380,27 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertSame('Nova comanda', $translations['New tab']);
         $this->assertSame('Novas comandas', $translations['New tabs']);
         $this->assertSame('Mover para comanda', $translations['Move to tab']);
+        $this->assertSame('Escolher comanda', $translations['Choose tab']);
+        $this->assertSame('Digite o nº da comanda', $translations['Type the tab number']);
+        $this->assertSame('Próxima livre: :tab', $translations['Next free: :tab']);
+        $this->assertSame('Desta mesa', $translations['From this table']);
+        $this->assertSame(':count aberta', $translations[':count open']);
+        $this->assertSame(':count abertas', $translations[':count open plural']);
+        $this->assertSame('Livres', $translations['Free']);
+        $this->assertSame(':count de :total', $translations[':count of :total']);
+        $this->assertSame('Ver todas as livres', $translations['See all free']);
+        $this->assertSame('Mostrar menos', $translations['Show less']);
+        $this->assertSame('Em outras mesas', $translations['On other tables']);
+        $this->assertSame('Escolha a mesa', $translations['Choose table']);
+        $this->assertSame('Escolher mesa', $translations['Select table']);
+        $this->assertSame('Digite o nº da mesa', $translations['Type the table number']);
+        $this->assertSame('Mesas livres', $translations['Free tables']);
+        $this->assertSame('Mesas ocupadas', $translations['Occupied tables']);
+        $this->assertSame(':count mesa', $translations[':count table']);
+        $this->assertSame(':count mesas', $translations[':count tables']);
+        $this->assertSame(':count cmd', $translations[':count cmd']);
+        $this->assertSame('conta', $translations['bill']);
+        $this->assertSame('Toque em uma mesa', $translations['Tap a table']);
         $this->assertSame(
             'Esta comanda já está cadastrada em :location. Você ainda pode lançar o pedido.',
             $translations['This tab is already registered at :location. You can still take the order.'],
@@ -362,6 +423,7 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertSame('Informe o telefone com DDD', $translations['Enter the phone with area code']);
         $this->assertSame('Combos', $translations['Combos']);
         $this->assertSame('Enviar pedido', $translations['Send order']);
+        $this->assertSame('Enviando...', $translations['Sending...']);
         $this->assertSame('Diminuir resumo', $translations['Shrink summary']);
         $this->assertSame('Ampliar resumo', $translations['Expand summary']);
         $this->assertSame(
@@ -377,6 +439,7 @@ class PreviewAttendantCatalogTest extends TestCase
         $this->assertSame('Pedido enviado', $translations['Order sent']);
         $this->assertSame('Pedido nº :number · realizado com sucesso', $translations['Order #:number · placed successfully']);
         $this->assertSame('Itens do pedido', $translations['Order items']);
+        $this->assertSame('Resumo de comandas', $translations['Tabs summary']);
         $this->assertSame('Total do pedido', $translations['Order total']);
         $this->assertSame(':count comandas neste pedido', $translations[':count tabs in this order']);
         $this->assertSame('Pedido de :name', $translations['Order for :name']);

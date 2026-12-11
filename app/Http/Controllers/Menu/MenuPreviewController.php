@@ -49,7 +49,7 @@ class MenuPreviewController extends Controller
             'token' => null,
             'preview' => true,
             'venue' => $venue->only('id', 'name', 'description', 'logo_url', 'street', 'number', 'complement', 'neighborhood', 'city', 'state', 'zip_code', 'require_geolocation'),
-            'categories' => $this->catalogCategories($venue, customerFacing: true),
+            'categories' => $this->catalogCategories($venue, customerFacing: true, deliveryOnly: true),
             'deliveryEnabled' => $settings?->delivery_enabled ?? true,
             'pickupEnabled' => $settings?->pickup_enabled ?? true,
             'acceptedPaymentMethods' => $settings?->acceptedDeliveryPaymentMethods() ?? PaymentMethod::values(),
@@ -72,30 +72,39 @@ class MenuPreviewController extends Controller
     private function renderAttendant(bool $preview, string $startMode = 'order', ?Attendance $attendance = null): Response
     {
         $venue = app('tenant');
+        $tabsEnabled = VenueSettings::tabsEnabledForVenue($venue->id);
 
         return Inertia::render('Menu/PreviewAttendant', [
             'preview' => $preview,
             'startMode' => $startMode,
-            'attendance' => $this->attendantAttendancePayload($attendance),
-            'venue' => $venue->only('id', 'name', 'description', 'logo_url', 'city', 'state'),
-            'deliveryNeighborhoods' => $this->attendantNeighborhoods($venue),
-            'channels' => AttendanceChannel::withoutGlobalScopes()
+            'tabsEnabled' => $tabsEnabled,
+            'attendance' => fn () => $this->attendantAttendancePayload($attendance),
+            'venue' => fn () => $venue->only('id', 'name', 'description', 'logo_url', 'city', 'state'),
+            'deliveryNeighborhoods' => fn () => $this->attendantNeighborhoods($venue),
+            'channels' => fn () => AttendanceChannel::withoutGlobalScopes()
                 ->where('venue_id', $venue->id)
                 ->where('active', true)
                 ->orderBy('sort_order')
                 ->orderBy('name')
-                ->get(['id', 'name', 'color', 'requires_tab', 'requires_customer_identifier', 'uses_service_location']),
-            'serviceLocations' => ServiceLocation::withoutGlobalScopes()
+                ->get(['id', 'name', 'color', 'requires_tab', 'requires_customer_identifier', 'uses_service_location'])
+                ->each(function (AttendanceChannel $channel) use ($tabsEnabled): void {
+                    if (! $tabsEnabled) {
+                        $channel->setAttribute('requires_tab', false);
+                    }
+                }),
+            'serviceLocations' => fn () => ServiceLocation::withoutGlobalScopes()
                 ->where('venue_id', $venue->id)
                 ->where('active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'default_attendance_channel_id']),
-            'tabs' => Tab::query()
-                ->where('venue_id', $venue->id)
-                ->where('active', true)
-                ->orderByRaw('length(code), code')
-                ->get(['id', 'code']),
-            'attendances' => Attendance::open()
+            'tabs' => fn () => $tabsEnabled
+                ? Tab::query()
+                    ->where('venue_id', $venue->id)
+                    ->where('active', true)
+                    ->orderByRaw('length(code), code')
+                    ->get(['id', 'code'])
+                : collect(),
+            'attendances' => fn () => Attendance::open()
                 ->with([
                     'attendanceChannel:id,name,color',
                     'tab:id,code',
@@ -109,8 +118,8 @@ class MenuPreviewController extends Controller
                 ])
                 ->latest()
                 ->get(),
-            'categories' => $this->catalogCategories($venue, customerFacing: false),
-            'combos' => Combo::withoutGlobalScopes()
+            'categories' => fn () => $this->catalogCategories($venue, customerFacing: false),
+            'combos' => fn () => Combo::withoutGlobalScopes()
                 ->where('venue_id', $venue->id)
                 ->where('active', true)
                 ->with(['items.product', 'items.variation'])
@@ -146,7 +155,7 @@ class MenuPreviewController extends Controller
     /**
      * @return Collection<int, Category>
      */
-    private function catalogCategories(Venue $venue, bool $customerFacing): Collection
+    private function catalogCategories(Venue $venue, bool $customerFacing, bool $deliveryOnly = false): Collection
     {
         $menuQuery = Menu::withoutGlobalScopes()->where('venue_id', $venue->id);
 
@@ -165,7 +174,11 @@ class MenuPreviewController extends Controller
             ->orderBy('sort_order')
             ->with([
                 'products' => fn ($q) => $q
-                    ->where('active', true)
+                    ->when(
+                        $deliveryOnly,
+                        fn ($query) => $query->where('available_for_delivery', true),
+                        fn ($query) => $query->where('active', true),
+                    )
                     ->orderBy('sort_order')
                     ->orderBy('name')
                     ->with([

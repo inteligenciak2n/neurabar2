@@ -18,26 +18,26 @@ use Illuminate\Validation\Validator;
 class StoreOrderRequest extends FormRequest
 {
     /** @var Collection<string, mixed>|null */
-    private ?Collection $activeProducts = null;
+    protected ?Collection $activeProducts = null;
 
     /** @var Collection<string, mixed>|null */
-    private ?Collection $variationPriceMap = null;
+    protected ?Collection $variationPriceMap = null;
 
     /** @var Collection<string, string>|null */
-    private ?Collection $tenantModifierOptionIds = null;
+    protected ?Collection $tenantModifierOptionIds = null;
 
     /** @var Collection<string, mixed>|null */
-    private ?Collection $activeComboIds = null;
+    protected ?Collection $activeComboIds = null;
 
     /** @var Collection<string, Collection<int, string>>|null */
-    private ?Collection $productRequiredModifierGroupIds = null;
+    protected ?Collection $productRequiredModifierGroupIds = null;
 
     public function authorize(): bool
     {
         return true;
     }
 
-    private function resolveMenuData(): void
+    protected function resolveMenuData(): void
     {
         if ($this->activeProducts !== null) {
             return;
@@ -95,12 +95,25 @@ class StoreOrderRequest extends FormRequest
             return;
         }
 
+        $this->merge(['items' => $this->fillItemPrices($items)]);
+    }
+
+    /**
+     * @param  array<int, mixed>  $items
+     * @return array<int, mixed>
+     */
+    protected function fillItemPrices(array $items): array
+    {
         $this->resolveMenuData();
 
         $priceMap = $this->activeProducts->pluck('price', 'id');
         $variationSimpleMap = $this->variationPriceMap->pluck('price', 'id');
 
-        $filled = array_map(function (array $item) use ($priceMap, $variationSimpleMap): array {
+        return array_map(function (mixed $item) use ($priceMap, $variationSimpleMap): mixed {
+            if (! is_array($item)) {
+                return $item;
+            }
+
             if (! isset($item['unit_price']) || $item['unit_price'] === null) {
                 $variationId = $item['variation_id'] ?? null;
                 $productId = $item['product_id'] ?? null;
@@ -114,12 +127,16 @@ class StoreOrderRequest extends FormRequest
 
             return $item;
         }, $items);
-
-        $this->merge(['items' => $filled]);
     }
 
     /** @return array<string, mixed> */
     public function rules(): array
+    {
+        return $this->itemRules();
+    }
+
+    /** @return array<string, mixed> */
+    protected function itemRules(string $prefix = ''): array
     {
         $this->resolveMenuData();
 
@@ -129,11 +146,11 @@ class StoreOrderRequest extends FormRequest
         $tenantModifierOptionIds = $this->tenantModifierOptionIds;
 
         return [
-            'items' => ['present', 'array'],
-            'items.*.product_id' => ['required', 'uuid', Rule::in($activeProductIds)],
-            'items.*.variation_id' => ['nullable', 'uuid', Rule::in($variationPriceMap->keys()->all())],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_price' => [
+            "{$prefix}items" => ['present', 'array'],
+            "{$prefix}items.*.product_id" => ['required', 'uuid', Rule::in($activeProductIds)],
+            "{$prefix}items.*.variation_id" => ['nullable', 'uuid', Rule::in($variationPriceMap->keys()->all())],
+            "{$prefix}items.*.quantity" => ['required', 'integer', 'min:1'],
+            "{$prefix}items.*.unit_price" => [
                 'required',
                 'numeric',
                 'min:0',
@@ -142,9 +159,9 @@ class StoreOrderRequest extends FormRequest
                         return;
                     }
 
-                    $index = (int) explode('.', $attribute)[1];
-                    $productId = $this->input("items.{$index}.product_id");
-                    $variationId = $this->input("items.{$index}.variation_id");
+                    $itemPath = preg_replace('/\.unit_price$/', '', $attribute) ?? $attribute;
+                    $productId = $this->input("{$itemPath}.product_id");
+                    $variationId = $this->input("{$itemPath}.variation_id");
 
                     if ($variationId && $variationPriceMap->has($variationId)) {
                         $expectedPrice = (float) $variationPriceMap->get($variationId)->price;
@@ -159,11 +176,11 @@ class StoreOrderRequest extends FormRequest
                     }
                 },
             ],
-            'items.*.notes' => ['nullable', 'string', 'max:500'],
-            'items.*.modifiers' => ['nullable', 'array'],
-            'items.*.modifiers.*.modifier_option_id' => ['required', 'uuid', Rule::in($tenantModifierOptionIds)],
-            'combos' => ['nullable', 'array'],
-            'combos.*.combo_id' => ['required', 'uuid', Rule::in($this->activeComboIds)],
+            "{$prefix}items.*.notes" => ['nullable', 'string', 'max:500'],
+            "{$prefix}items.*.modifiers" => ['nullable', 'array'],
+            "{$prefix}items.*.modifiers.*.modifier_option_id" => ['required', 'uuid', Rule::in($tenantModifierOptionIds)],
+            "{$prefix}combos" => ['nullable', 'array'],
+            "{$prefix}combos.*.combo_id" => ['required', 'uuid', Rule::in($this->activeComboIds)],
         ];
     }
 
@@ -172,14 +189,49 @@ class StoreOrderRequest extends FormRequest
         $this->resolveMenuData();
 
         $validator->after(function (Validator $v): void {
-            $items = $this->input('items', []);
-            $combos = $this->input('combos', []);
+            $this->validateOrderEntries($v, [
+                [
+                    'prefix' => '',
+                    'items' => $this->input('items', []),
+                    'combos' => $this->input('combos', []),
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * @param  array<int, array{prefix: string, items: mixed, combos: mixed}>  $entries
+     */
+    protected function validateOrderEntries(Validator $v, array $entries): void
+    {
+        $allProvidedOptionIds = collect($entries)
+            ->flatMap(fn (array $entry) => is_array($entry['items']) ? $entry['items'] : [])
+            ->flatMap(fn (mixed $item) => is_array($item) ? ($item['modifiers'] ?? []) : [])
+            ->pluck('modifier_option_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $optionToGroupMap = $allProvidedOptionIds->isNotEmpty()
+            ? ModifierOption::whereIn('id', $allProvidedOptionIds)->pluck('modifier_group_id', 'id')
+            : collect();
+
+        $missingGroupNames = [];
+
+        foreach ($entries as $entry) {
+            $prefix = $entry['prefix'];
+            $items = is_array($entry['items']) ? $entry['items'] : [];
+            $combos = is_array($entry['combos']) ? $entry['combos'] : [];
 
             if (empty($items) && empty($combos)) {
-                $v->errors()->add('items', 'At least one item or combo is required.');
+                $v->errors()->add("{$prefix}items", 'At least one item or combo is required.');
             }
 
             foreach ($items as $index => $itemData) {
+                if (! is_array($itemData)) {
+                    continue;
+                }
+
                 $productId = $itemData['product_id'] ?? null;
 
                 if (! $productId || ! $this->productRequiredModifierGroupIds?->has($productId)) {
@@ -187,21 +239,24 @@ class StoreOrderRequest extends FormRequest
                 }
 
                 $requiredGroupIds = $this->productRequiredModifierGroupIds->get($productId);
-                $providedOptionIds = collect($itemData['modifiers'] ?? [])->pluck('modifier_option_id');
-
-                $providedGroupIds = ModifierOption::whereIn('id', $providedOptionIds)
-                    ->pluck('modifier_group_id');
+                $providedGroupIds = collect($itemData['modifiers'] ?? [])
+                    ->pluck('modifier_option_id')
+                    ->map(fn (mixed $optionId) => $optionToGroupMap->get($optionId))
+                    ->filter();
 
                 foreach ($requiredGroupIds as $groupId) {
                     if (! $providedGroupIds->contains($groupId)) {
-                        $group = ModifierGroup::find($groupId);
+                        if (! array_key_exists($groupId, $missingGroupNames)) {
+                            $missingGroupNames[$groupId] = ModifierGroup::find($groupId)?->name ?? $groupId;
+                        }
+
                         $v->errors()->add(
-                            "items.{$index}.modifiers",
-                            'A selection from the required modifier group "'.($group?->name ?? $groupId).'" is missing.'
+                            "{$prefix}items.{$index}.modifiers",
+                            'A selection from the required modifier group "'.$missingGroupNames[$groupId].'" is missing.'
                         );
                     }
                 }
             }
-        });
+        }
     }
 }

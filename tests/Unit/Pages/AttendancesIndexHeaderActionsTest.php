@@ -17,14 +17,16 @@ class AttendancesIndexHeaderActionsTest extends TestCase
 
         $this->assertNotFalse($page);
         $this->assertStringContainsString("__('New Order')", $page);
-        $this->assertStringContainsString("__('Locate orders')", $page);
+        $this->assertStringNotContainsString('@click="openLocator"', $page);
+        $this->assertStringContainsString('data-open-search', $page);
+        $this->assertStringContainsString('searchButtonLabel', $page);
+        $this->assertStringContainsString("route('attendances.search')", $page);
         $this->assertStringContainsString("route('attendances.create')", $page);
         $this->assertStringNotContainsString('updateServiceLocation', $page);
         $this->assertStringNotContainsString('@click="openCreate(\'order\')"', $page);
         $this->assertStringNotContainsString('@click="openCreate(\'table\')"', $page);
         $this->assertStringNotContainsString('@click="openCreate(\'tab\')"', $page);
         $this->assertStringNotContainsString('data-start-order', $page);
-        $this->assertStringContainsString('openLocator', $page);
         $this->assertStringContainsString('visibleAttendances', $page);
         $this->assertStringContainsString('visibleAttendanceGroups', $page);
         $this->assertStringContainsString('data-initiated-by', $page);
@@ -126,5 +128,25 @@ class AttendancesIndexHeaderActionsTest extends TestCase
         $this->assertSame('Pedido', $translations['Order']);
         $this->assertSame('Nome', $translations['Name']);
         $this->assertSame('Produto', $translations['Product']);
+        $this->assertSame('parcial', $translations['partial']);
+        $this->assertStringContainsString('data-board-total', $page);
+        $this->assertStringContainsString('data-board-total-original', $page);
+        $this->assertStringContainsString('data-board-total-remaining', $page);
+        $this->assertStringContainsString('data-board-total-partial', $page);
+        $this->assertStringContainsString('line-through', $page);
+        $this->assertStringContainsString('data-board-pending-orders', $page);
+        $this->assertStringContainsString('data-board-pending-delayed', $page);
+        $this->assertStringContainsString('data-board-pending-on-way', $page);
+        $this->assertStringContainsString('bg-red-600', $page);
+        $this->assertStringContainsString('bg-red-100', $page);
+        $this->assertStringContainsString('pendingOrdersCount', $page);
+        $this->assertStringContainsString('delayedPendingOrdersCount', $page);
+        $this->assertStringContainsString('onWayPendingOrdersCount', $page);
+        $this->assertSame('1 pedido pendente', $translations['1 pending order']);
+        $this->assertSame(':count pedidos pendentes', $translations[':count pending orders']);
+        $this->assertSame('1 pedido atrasado', $translations['1 delayed order']);
+        $this->assertSame(':count pedidos atrasados', $translations[':count delayed orders']);
+        $this->assertSame('1 pedido a caminho', $translations['1 order on the way']);
+        $this->assertSame(':count pedidos a caminho', $translations[':count orders on the way']);
     }
 }

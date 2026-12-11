@@ -16,7 +16,14 @@ class UpdateVenueSettingsAction
     {
         $validated = $request->validated();
 
-        $settingsAttributes = Arr::only($validated, ['cover_charge', 'service_fee_percent', 'table_count']);
+        $settingsAttributes = Arr::only($validated, [
+            'cover_charge',
+            'service_fee_percent',
+            'checkout_discount_enabled',
+            'checkout_discount_max_amount',
+            'checkout_discount_max_percent',
+            'table_count',
+        ]);
 
         $venueAttributes = Arr::only($validated, [
             'require_table',

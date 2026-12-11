@@ -3,8 +3,10 @@
 namespace App\Actions\Orders;
 
 use App\Enums\AttendanceStatus;
+use App\Models\Orders\AttendanceAuditLog;
 use App\Models\Orders\OrderItem;
 use App\Support\OperationalConnection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -12,7 +14,13 @@ class DeleteOrderItemAction
 {
     public function execute(OrderItem $item): void
     {
-        $item->loadMissing('order.attendance');
+        $item->loadMissing([
+            'order.attendance.serviceLocation:id,name',
+            'order.attendance.tab:id,code',
+            'product:id,name',
+            'combo:id,name',
+            'modifiers:id,order_item_id,extra_price_snapshot',
+        ]);
         $attendance = $item->order?->attendance;
 
         if ($attendance === null || $attendance->venue_id !== app('tenant')->id) {
@@ -27,7 +35,28 @@ class DeleteOrderItemAction
             ]);
         }
 
-        DB::connection(OperationalConnection::current())->transaction(function () use ($item): void {
+        $actor = Auth::user();
+        $modifiersTotal = $item->modifiers->sum(fn ($modifier): float => (float) $modifier->extra_price_snapshot);
+        $lineTotal = round(((float) $item->unit_price + $modifiersTotal) * (int) $item->quantity, 2);
+        $itemName = $item->combo?->name ?? $item->product?->name ?? 'Item';
+        $locationParts = array_filter([
+            $attendance->serviceLocation?->name,
+            $attendance->tabLabel() !== null ? 'Cmd '.$attendance->tabLabel() : null,
+        ]);
+
+        DB::connection(OperationalConnection::current())->transaction(function () use ($item, $attendance, $actor, $lineTotal, $itemName, $locationParts): void {
+            AttendanceAuditLog::create([
+                'venue_id' => $attendance->venue_id,
+                'attendance_id' => $attendance->id,
+                'event_type' => AttendanceAuditLog::TYPE_ITEM_CANCELLED,
+                'location_label' => $locationParts !== [] ? implode(' · ', $locationParts) : null,
+                'summary' => sprintf('%d× %s', (int) $item->quantity, $itemName),
+                'amount' => $lineTotal,
+                'quantity' => (int) $item->quantity,
+                'performed_by' => $actor?->id,
+                'performed_by_name' => $actor?->name,
+            ]);
+
             $order = $item->order;
             $item->delete();
 

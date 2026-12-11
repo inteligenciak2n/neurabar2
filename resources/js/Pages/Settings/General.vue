@@ -31,6 +31,9 @@ const form = useForm({
         namedAsText: Boolean(String(option.name ?? '').trim()),
     })),
     service_fee_percent: props.settings?.service_fee_percent ?? '',
+    checkout_discount_enabled: Boolean(props.settings?.checkout_discount_enabled ?? false),
+    checkout_discount_max_amount: props.settings?.checkout_discount_max_amount ?? '',
+    checkout_discount_max_percent: props.settings?.checkout_discount_max_percent ?? '',
     table_count: props.settings?.table_count ?? '',
     require_table: props.venue?.require_table ?? false,
     require_tab: props.venue?.require_tab ?? false,
@@ -80,6 +83,12 @@ const removeCoverOption = (index) => {
     form.cover_charge_options.splice(index, 1);
     persist();
 };
+
+const setCheckoutDiscountEnabled = (enabled) => {
+    enableEditing();
+    form.checkout_discount_enabled = enabled;
+    persist();
+};
 </script>
 
 <template>
@@ -104,6 +113,7 @@ const removeCoverOption = (index) => {
                             class="w-full rounded-md border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100"
                         />
                         <p class="mt-1 text-xs text-muted-foreground dark:text-gray-400">{{ __('Enter the establishment cover charge or entry fee if it applies equally to all customers.') }}</p>
+                        <p class="mt-1 text-xs text-muted-foreground dark:text-gray-400">{{ __('This cover is charged per person. Extra options such as buffet are added on top.') }}</p>
                         <p v-if="form.errors.cover_charge" class="mt-1 text-xs text-destructive">{{ form.errors.cover_charge }}</p>
                     </div>
 
@@ -194,6 +204,91 @@ const removeCoverOption = (index) => {
                     >
                         + {{ __('Add cover option') }}
                     </button>
+                </div>
+            </AppCard>
+
+            <AppCard :title="__('Checkout discount')">
+                <div class="space-y-4" data-checkout-discount-settings>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-medium text-ocean-deep dark:text-gray-100">
+                                {{ __('Allow discount at checkout') }}
+                            </p>
+                            <p class="mt-0.5 text-xs text-muted-foreground dark:text-gray-400">
+                                {{ __('When enabled, the cashier can apply a discount with a mandatory reason when closing a bill.') }}
+                            </p>
+                        </div>
+                        <div class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 dark:border-gray-700 dark:bg-gray-800" data-checkout-discount-toggle>
+                            <button
+                                type="button"
+                                data-enable-editing
+                                data-discount-yes
+                                class="min-w-[64px] rounded-md px-3 py-1.5 text-sm font-semibold transition"
+                                :class="form.checkout_discount_enabled
+                                    ? 'bg-primary text-white shadow-xs'
+                                    : 'text-ocean-deep hover:bg-muted dark:text-gray-300'"
+                                @click="setCheckoutDiscountEnabled(true)"
+                            >
+                                {{ __('Yes') }}
+                            </button>
+                            <button
+                                type="button"
+                                data-enable-editing
+                                data-discount-no
+                                class="min-w-[64px] rounded-md px-3 py-1.5 text-sm font-semibold transition"
+                                :class="!form.checkout_discount_enabled
+                                    ? 'bg-primary text-white shadow-xs'
+                                    : 'text-ocean-deep hover:bg-muted dark:text-gray-300'"
+                                @click="setCheckoutDiscountEnabled(false)"
+                            >
+                                {{ __('No') }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="form.checkout_discount_enabled" class="grid gap-4 border-t border-border pt-4 sm:grid-cols-2 dark:border-gray-700" data-checkout-discount-limits>
+                        <div>
+                            <label class="mb-1 block text-sm font-medium text-ocean-deep dark:text-gray-100">
+                                {{ __('Maximum discount amount (R$)') }}
+                            </label>
+                            <input
+                                v-model="form.checkout_discount_max_amount"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                :placeholder="__('No limit')"
+                                class="w-full rounded-md border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100"
+                            />
+                            <p v-if="form.errors.checkout_discount_max_amount" class="mt-1 text-xs text-destructive">
+                                {{ form.errors.checkout_discount_max_amount }}
+                            </p>
+                        </div>
+
+                        <div>
+                            <label class="mb-1 block text-sm font-medium text-ocean-deep dark:text-gray-100">
+                                {{ __('Maximum discount percentage (%)') }}
+                            </label>
+                            <div class="relative">
+                                <input
+                                    v-model="form.checkout_discount_max_percent"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="100"
+                                    :placeholder="__('No limit')"
+                                    class="w-full rounded-md border border-border px-3 py-2 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100"
+                                />
+                                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground dark:text-gray-400">%</span>
+                            </div>
+                            <p v-if="form.errors.checkout_discount_max_percent" class="mt-1 text-xs text-destructive">
+                                {{ form.errors.checkout_discount_max_percent }}
+                            </p>
+                        </div>
+
+                        <p class="text-xs text-muted-foreground sm:col-span-2 dark:text-gray-400">
+                            {{ __('You can set a fixed amount limit, a percentage limit, or both (the lower limit applies). Leave blank for no limit.') }}
+                        </p>
+                    </div>
                 </div>
             </AppCard>
 

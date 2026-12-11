@@ -23,6 +23,8 @@ class Order extends Model
         'order_number',
         'status',
         'notes',
+        'delivered_at',
+        'nudged_at',
         'created_by',
     ];
 
@@ -31,6 +33,8 @@ class Order extends Model
         return [
             'order_number' => 'integer',
             'status' => OrderStatus::class,
+            'delivered_at' => 'datetime',
+            'nudged_at' => 'datetime',
         ];
     }
 

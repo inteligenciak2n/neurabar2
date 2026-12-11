@@ -5,7 +5,7 @@ import AppBadge from '@/Components/AppBadge.vue';
 import AppConfirmModal from '@/Components/AppConfirmModal.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
 import Modal from '@/Components/Modal.vue';
-import { useForm, router } from '@inertiajs/vue3';
+import { Link, useForm, usePage, router } from '@inertiajs/vue3';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({
@@ -29,7 +29,23 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    hasDeliveryModule: {
+        type: Boolean,
+        default: null,
+    },
 });
+
+const page = usePage();
+const isDeliveryModuleActive = computed(() => {
+    if (props.hasDeliveryModule !== null) {
+        return props.hasDeliveryModule;
+    }
+
+    const activeModules = page.props.defs?.tenant?.modules ?? [];
+    return activeModules.includes('delivery');
+});
+
+const showDeliveryUpsellModal = ref(false);
 
 const showForm = ref(false);
 const editingProduct = ref(null);
@@ -44,6 +60,7 @@ const form = useForm({
     category_id: props.filters?.category_id ?? '',
     kitchen_station_id: '',
     active: true,
+    available_for_delivery: true,
     photo: null,
     remove_photo: false,
 });
@@ -323,6 +340,7 @@ const openCreate = () => {
         editingProduct.value = null;
         form.reset();
         form.active = true;
+        form.available_for_delivery = true;
         form.removable_ingredients = [];
         newRemovableIngredient.value = '';
         form.category_id = selectedCategoryId.value ?? '';
@@ -347,6 +365,7 @@ const openEdit = (product) => {
         form.category_id = product.category_id;
         form.kitchen_station_id = product.kitchen_station_id ?? '';
         form.active = product.active;
+        form.available_for_delivery = product.available_for_delivery ?? true;
         form.photo = null;
         form.remove_photo = false;
         resetPhotoField();
@@ -405,6 +424,7 @@ const submit = (onAfterSave = null) => {
             servings: Number(data.servings) || 1,
             removable_ingredients: normalizeIngredientList(data.removable_ingredients),
             active: data.active ? 1 : 0,
+            available_for_delivery: data.available_for_delivery ? 1 : 0,
             photo: data.photo || null,
             remove_photo: data.remove_photo ? 1 : 0,
             _method: 'put',
@@ -418,6 +438,7 @@ const submit = (onAfterSave = null) => {
         servings: Number(data.servings) || 1,
         removable_ingredients: normalizeIngredientList(data.removable_ingredients),
         active: data.active ? 1 : 0,
+        available_for_delivery: data.available_for_delivery ? 1 : 0,
         photo: data.photo || null,
         remove_photo: data.remove_photo ? 1 : 0,
     }));
@@ -529,6 +550,24 @@ onMounted(() => {
 
 const toggleActive = (product) => {
     router.post(route('menu.products.toggle', product.id));
+};
+
+const toggleDelivery = (product) => {
+    if (!isDeliveryModuleActive.value) {
+        showDeliveryUpsellModal.value = true;
+        return;
+    }
+
+    router.post(route('menu.products.toggle-delivery', product.id), {}, { preserveScroll: true });
+};
+
+const toggleFormDelivery = () => {
+    if (!isDeliveryModuleActive.value) {
+        showDeliveryUpsellModal.value = true;
+        return;
+    }
+
+    form.available_for_delivery = !form.available_for_delivery;
 };
 
 const confirmDelete = (product) => {
@@ -699,12 +738,15 @@ const deleteProduct = () => {
                         </span>
                     </div>
                     <div class="flex items-center gap-3 lg:ml-auto lg:shrink-0">
-                        <div class="flex flex-col items-center gap-0.5">
+                        <div class="flex w-36 flex-col items-center gap-0.5 text-center" data-product-local-toggle>
+                            <span class="text-[10px] font-medium leading-tight text-ocean-deep dark:text-gray-200">
+                                {{ __('Local customer menu') }}
+                            </span>
                             <button
                                 type="button"
                                 role="switch"
                                 :aria-checked="product.active"
-                                :aria-label="__('Active')"
+                                :aria-label="__('Local customer menu')"
                                 class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
                                 :class="product.active
                                     ? 'bg-[#5c9a6c] focus:ring-[#5c9a6c]'
@@ -722,7 +764,54 @@ const deleteProduct = () => {
                                     ? 'text-[#4e7d5a] dark:text-[#7aab86]'
                                     : 'text-muted-foreground dark:text-gray-400'"
                             >
-                                {{ __('Current status: :status', { status: product.active ? __('on') : __('off') }) }}
+                                {{ product.active
+                                    ? __('Active for local customers')
+                                    : __('Current status: disabled for local customers') }}
+                            </p>
+                        </div>
+                        <div class="flex w-32 flex-col items-center gap-0.5 text-center" data-product-delivery-toggle>
+                            <span
+                                class="text-[10px] font-medium leading-tight"
+                                :class="isDeliveryModuleActive
+                                    ? 'text-ocean-deep dark:text-gray-200'
+                                    : 'text-gray-400 dark:text-gray-500'"
+                            >
+                                {{ __('Delivery') }}
+                            </span>
+                            <button
+                                type="button"
+                                role="switch"
+                                :aria-checked="isDeliveryModuleActive ? Boolean(product.available_for_delivery) : false"
+                                :aria-label="__('Delivery')"
+                                :title="isDeliveryModuleActive
+                                    ? (product.available_for_delivery ? __('Available for delivery') : __('Unavailable for delivery'))
+                                    : __('This option is for venues that also choose to subscribe to the Delivery module.')"
+                                class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
+                                :class="!isDeliveryModuleActive
+                                    ? 'bg-gray-300 focus:ring-gray-300 dark:bg-gray-700'
+                                    : (product.available_for_delivery
+                                        ? 'bg-[#5c9a6c] focus:ring-[#5c9a6c]'
+                                        : 'bg-gray-400 focus:ring-gray-300')"
+                                @click="toggleDelivery(product)"
+                            >
+                                <span
+                                    class="inline-block h-4 w-4 transform rounded-full transition-transform"
+                                    :class="isDeliveryModuleActive && product.available_for_delivery
+                                        ? 'translate-x-6 bg-white'
+                                        : 'translate-x-1 bg-gray-100 dark:bg-gray-400'"
+                                />
+                            </button>
+                            <p
+                                class="text-[10px] leading-tight text-center"
+                                :class="!isDeliveryModuleActive
+                                    ? 'text-gray-400 dark:text-gray-500'
+                                    : (product.available_for_delivery
+                                        ? 'text-[#4e7d5a] dark:text-[#7aab86]'
+                                        : 'text-muted-foreground dark:text-gray-400')"
+                            >
+                                {{ isDeliveryModuleActive && product.available_for_delivery
+                                    ? __('Available for delivery')
+                                    : __('Unavailable for delivery') }}
                             </p>
                         </div>
                         <AppButton size="sm" variant="secondary" @click="openEdit(product)">
@@ -747,12 +836,15 @@ const deleteProduct = () => {
                         {{ editingProduct ? __('Edit Product') : __('New Product') }}
                         <span class="mt-1 block h-0.5 w-10 rounded-full bg-warm-gold" aria-hidden="true" />
                     </h3>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2" data-product-form-local-toggle>
+                        <span class="text-xs font-medium text-ocean-deep dark:text-gray-200">
+                            {{ __('Local customer menu') }}:
+                        </span>
                         <button
                             type="button"
                             role="switch"
                             :aria-checked="form.active"
-                            :aria-label="__('Active')"
+                            :aria-label="__('Local customer menu')"
                             class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
                             :class="form.active
                                 ? 'bg-[#5c9a6c] focus:ring-[#5c9a6c]'
@@ -770,7 +862,54 @@ const deleteProduct = () => {
                                 ? 'text-[#4e7d5a] dark:text-[#7aab86]'
                                 : 'text-muted-foreground dark:text-gray-400'"
                         >
-                            {{ __('Current status: :status', { status: form.active ? __('on') : __('off') }) }}
+                            {{ form.active
+                                ? __('Active for local customers')
+                                : __('Current status: disabled for local customers') }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 border-l border-border pl-3 dark:border-gray-700" data-product-form-delivery-toggle>
+                        <span
+                            class="text-xs font-medium"
+                            :class="isDeliveryModuleActive
+                                ? 'text-ocean-deep dark:text-gray-200'
+                                : 'text-gray-400 dark:text-gray-500'"
+                        >
+                            {{ __('Delivery') }}:
+                        </span>
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="isDeliveryModuleActive ? Boolean(form.available_for_delivery) : false"
+                            :aria-label="__('Delivery')"
+                            :title="isDeliveryModuleActive
+                                ? (form.available_for_delivery ? __('Available for delivery') : __('Unavailable for delivery'))
+                                : __('This option is for venues that also choose to subscribe to the Delivery module.')"
+                            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
+                            :class="!isDeliveryModuleActive
+                                ? 'bg-gray-300 focus:ring-gray-300 dark:bg-gray-700'
+                                : (form.available_for_delivery
+                                    ? 'bg-[#5c9a6c] focus:ring-[#5c9a6c]'
+                                    : 'bg-gray-400 focus:ring-gray-300')"
+                            @click="toggleFormDelivery"
+                        >
+                            <span
+                                class="inline-block h-4 w-4 transform rounded-full transition-transform"
+                                :class="isDeliveryModuleActive && form.available_for_delivery
+                                    ? 'translate-x-6 bg-white'
+                                    : 'translate-x-1 bg-gray-100 dark:bg-gray-400'"
+                            />
+                        </button>
+                        <p
+                            class="text-xs"
+                            :class="!isDeliveryModuleActive
+                                ? 'text-gray-400 dark:text-gray-500'
+                                : (form.available_for_delivery
+                                    ? 'text-[#4e7d5a] dark:text-[#7aab86]'
+                                    : 'text-muted-foreground dark:text-gray-400')"
+                        >
+                            {{ isDeliveryModuleActive && form.available_for_delivery
+                                ? __('Available for delivery')
+                                : __('Unavailable for delivery') }}
                         </p>
                     </div>
                 </div>
@@ -1168,6 +1307,31 @@ const deleteProduct = () => {
                     <AppButton variant="ghost" @click="stayOnForm">{{ __('Cancel') }}</AppButton>
                     <AppButton variant="secondary" @click="discardChangesAndLeave">{{ __("Don't save") }}</AppButton>
                     <AppButton :loading="form.processing" @click="saveChangesAndLeave">{{ __('Save') }}</AppButton>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal :show="showDeliveryUpsellModal" max-width="md" @close="showDeliveryUpsellModal = false">
+            <div class="p-6" data-delivery-upsell-modal>
+                <h2 class="font-heading text-lg font-semibold text-ocean-deep dark:text-gray-100">
+                    {{ __('Delivery module') }}
+                </h2>
+                <p class="mt-2 text-sm text-ocean-deep dark:text-gray-200">
+                    {{ __('This option is for venues that also choose to subscribe to the Delivery module.') }}
+                </p>
+                <p class="mt-2 text-xs text-muted-foreground dark:text-gray-400">
+                    {{ __('With Delivery active, you can choose which products are available for delivery and generate your delivery menu QR code.') }}
+                </p>
+                <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
+                    <AppButton variant="ghost" @click="showDeliveryUpsellModal = false">
+                        {{ __('Close') }}
+                    </AppButton>
+                    <Link
+                        :href="route('settings.subscription.index', { module: 'delivery' })"
+                        class="inline-flex items-center rounded-md bg-ocean-deep px-4 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90"
+                    >
+                        {{ __('View Delivery module') }}
+                    </Link>
                 </div>
             </div>
         </Modal>

@@ -133,6 +133,30 @@ class VenueSettingsTest extends TestCase
         ]);
     }
 
+    public function test_owner_can_configure_checkout_discount_settings(): void
+    {
+        $venue = Venue::factory()->create(['active' => true]);
+        $this->loginAs(UserRole::Owner, $venue);
+
+        $this->put(route('settings.general.update'), [
+            'checkout_discount_enabled' => true,
+            'checkout_discount_max_amount' => '25.50',
+            'checkout_discount_max_percent' => '15.00',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('venue_settings', [
+            'venue_id' => $venue->id,
+            'checkout_discount_enabled' => true,
+            'checkout_discount_max_amount' => 25.50,
+            'checkout_discount_max_percent' => 15.00,
+        ]);
+
+        $this->put(route('settings.general.update'), [
+            'checkout_discount_enabled' => true,
+            'checkout_discount_max_percent' => '120',
+        ])->assertSessionHasErrors('checkout_discount_max_percent');
+    }
+
     public function test_attendant_cannot_access_general_settings(): void
     {
         $this->loginAs(UserRole::Attendant);

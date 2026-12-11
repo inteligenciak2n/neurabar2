@@ -23,6 +23,8 @@ class PaymentService
         bool $applyCover = true,
         bool $applyServiceFee = true,
         iterable $attendances = [],
+        ?float $coverChargeOverride = null,
+        float $discountAmount = 0.0,
     ): array {
         $sources = collect($attendances);
         if ($sources->isEmpty()) {
@@ -39,7 +41,9 @@ class PaymentService
 
         $partySize = max($partySize ?? (int) $attendance->party_size, 0);
         $coverChargeTotal = $applyCover
-            ? $this->coverChargeTotal($attendance->venue_id, $settings, $partySize, $coverQuantities)
+            ? ($coverChargeOverride !== null
+                ? round(max($coverChargeOverride, 0), 2)
+                : $this->coverChargeTotal($attendance->venue_id, $settings, $partySize, $coverQuantities))
             : 0.0;
 
         $subtotal = $itemsTotal + $coverChargeTotal;
@@ -48,13 +52,16 @@ class PaymentService
             ? round($subtotal * ($serviceFeePct / 100), 2)
             : 0.0;
         $deliveryFeeTotal = round($deliveryFee, 2);
-        $grandTotal = round($subtotal + $serviceFeeTotal + $deliveryFeeTotal, 2);
+        $grossBeforeDiscount = round($subtotal + $serviceFeeTotal + $deliveryFeeTotal, 2);
+        $appliedDiscount = round(min(max($discountAmount, 0), $grossBeforeDiscount), 2);
+        $grandTotal = round(max($grossBeforeDiscount - $appliedDiscount, 0), 2);
 
         return [
             'items_total' => round($itemsTotal, 2),
             'cover_charge_total' => round($coverChargeTotal, 2),
             'service_fee_total' => $serviceFeeTotal,
             'delivery_fee_total' => $deliveryFeeTotal,
+            'discount_amount' => $appliedDiscount,
             'grand_total' => $grandTotal,
         ];
     }
@@ -110,6 +117,9 @@ class PaymentService
      */
     private function coverChargeTotal(string $venueId, VenueSettings $settings, int $partySize, array $coverQuantities): float
     {
+        $baseCover = (float) $settings->cover_charge;
+        $baseTotal = $partySize > 0 ? $baseCover * $partySize : 0.0;
+
         $quantitiesById = [];
 
         foreach ($coverQuantities as $row) {
@@ -124,7 +134,7 @@ class PaymentService
         }
 
         if ($quantitiesById === []) {
-            return $partySize > 0 ? (float) $settings->cover_charge * $partySize : 0.0;
+            return $baseTotal;
         }
 
         $options = CoverChargeOption::query()
@@ -132,13 +142,19 @@ class PaymentService
             ->whereIn('id', array_keys($quantitiesById))
             ->get();
 
-        $total = 0.0;
+        $optionsTotal = 0.0;
 
         foreach ($options as $option) {
-            $total += (float) $option->amount * $quantitiesById[(string) $option->id];
+            $amount = (float) $option->amount;
+
+            if ($amount <= 0) {
+                continue;
+            }
+
+            $optionsTotal += $amount * $quantitiesById[(string) $option->id];
         }
 
-        return $total;
+        return $baseTotal + $optionsTotal;
     }
 
     public function splitTotal(float $total, int $partySize): float

@@ -14,6 +14,10 @@ import { ref, onMounted } from 'vue';
 defineProps({
     categories: Array,
     menuId: String,
+    hasDeliveryModule: {
+        type: Boolean,
+        default: false,
+    },
     products: {
         type: Array,
         default: () => [],
@@ -303,6 +307,7 @@ const productsInColumns = (products, size = PRODUCTS_PER_COLUMN) => {
                 :categories="categories"
                 :stations="stations"
                 :modifier-groups="modifierGroups"
+                :has-delivery-module="hasDeliveryModule"
             />
         </Deferred>
         </div>

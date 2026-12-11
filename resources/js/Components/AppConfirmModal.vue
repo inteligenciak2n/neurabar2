@@ -46,6 +46,8 @@ const __ = useTranslate();
             <h2 class="font-heading text-lg font-semibold text-ocean-deep dark:text-gray-100">{{ title }}</h2>
             <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground font-body dark:text-gray-400">{{ message }}</p>
 
+            <slot />
+
             <div class="mt-6 flex items-center justify-end gap-3">
                 <AppButton variant="ghost" :disabled="loading" @click="emit('cancel')">
                     {{ cancelLabel || __('Cancel') }}

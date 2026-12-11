@@ -22,6 +22,9 @@ class AttendancesShowPageTest extends TestCase
         $this->assertStringContainsString('data-pending-summary', $page);
         $this->assertStringContainsString('data-category-summary', $page);
         $this->assertStringContainsString('data-pending-items', $page);
+        $this->assertStringContainsString('data-pending-column', $page);
+        $this->assertStringContainsString('pendingItemColumns', $page);
+        $this->assertStringContainsString('md:divide-x', $page);
         $this->assertStringContainsString('data-waiting-duration', $page);
         $this->assertStringContainsString('data-waiting-time', $page);
         $this->assertStringContainsString('bg-red-600', $page);

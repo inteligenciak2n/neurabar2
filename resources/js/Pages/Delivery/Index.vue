@@ -5,7 +5,7 @@ import AppButton from '@/Components/AppButton.vue';
 import AppConfirmModal from '@/Components/AppConfirmModal.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
 import { useForm, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     deliveryLink: String,
@@ -19,6 +19,9 @@ const settingsForm = useForm({
     delivery_enabled: props.settings.delivery_enabled,
     pickup_enabled: props.settings.pickup_enabled,
 });
+
+const isOrderingActive = computed(() => Boolean(props.settings?.delivery_enabled || props.settings?.pickup_enabled));
+const copiedLink = ref(false);
 
 function toggleMethod(method) {
     const idx = settingsForm.accepted_delivery_payment_methods.indexOf(method);
@@ -35,6 +38,10 @@ function saveSettings() {
 
 function copyLink() {
     navigator.clipboard?.writeText(props.deliveryLink);
+    copiedLink.value = true;
+    setTimeout(() => {
+        copiedLink.value = false;
+    }, 2000);
 }
 
 const showZoneForm = ref(false);
@@ -100,18 +107,83 @@ function deleteZone() {
         </template>
 
         <div class="py-6 px-4 sm:px-6 space-y-6 max-w-3xl">
-            <!-- Public link -->
-            <AppCard>
-                <h3 class="font-heading font-semibold text-ocean-deep mb-2">{{ __('Public ordering link') }}</h3>
-                <div class="flex gap-2">
-                    <input :value="deliveryLink" readonly class="flex-1 rounded-lg border border-border px-3 py-2 text-sm bg-muted" />
-                    <AppButton variant="secondary" @click="copyLink">{{ __('Copy') }}</AppButton>
+            <!-- Public link & QR Code -->
+            <AppCard data-delivery-qr-card>
+                <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="font-heading font-semibold text-ocean-deep dark:text-gray-100 mb-1">
+                            {{ __('Delivery QR Code & Ordering Link') }}
+                        </h3>
+                        <p class="text-sm text-muted-foreground dark:text-gray-400 mb-3">
+                            {{ __('Sends customers straight to your establishment delivery menu.') }}
+                        </p>
+
+                        <div class="flex gap-2">
+                            <input
+                                :value="deliveryLink"
+                                readonly
+                                class="flex-1 min-w-0 rounded-lg border border-border dark:border-gray-700 px-3 py-2 text-sm bg-muted dark:bg-gray-800 dark:text-gray-100"
+                            />
+                            <AppButton variant="secondary" @click="copyLink">
+                                {{ copiedLink ? __('Copied!') : __('Copy') }}
+                            </AppButton>
+                        </div>
+
+                        <div v-if="isOrderingActive" class="mt-4 flex flex-wrap gap-2">
+                            <a
+                                :href="route('delivery.qr-png', { download: 1 })"
+                                class="inline-flex items-center rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-ocean-deep shadow-sm hover:bg-muted dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
+                            >
+                                {{ __('Download PNG') }}
+                            </a>
+                            <a
+                                :href="route('delivery.qr-svg', { download: 1 })"
+                                class="inline-flex items-center rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-ocean-deep shadow-sm hover:bg-muted dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
+                            >
+                                {{ __('Download SVG') }}
+                            </a>
+                            <a
+                                :href="route('delivery.qr-pdf')"
+                                target="_blank"
+                                rel="noopener"
+                                class="inline-flex items-center rounded-md bg-ocean-deep px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:opacity-90"
+                            >
+                                {{ __('Print / PDF') }}
+                            </a>
+                            <a
+                                :href="deliveryLink"
+                                target="_blank"
+                                rel="noopener"
+                                class="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-xs font-medium text-ocean-deep hover:bg-muted dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                            >
+                                {{ __('Open delivery menu') }}
+                            </a>
+                        </div>
+                        <p v-else class="mt-3 text-xs text-amber-700 dark:text-amber-400">
+                            {{ __('Enable delivery or pickup below and save settings to activate your delivery QR code.') }}
+                        </p>
+                    </div>
+
+                    <div
+                        v-if="isOrderingActive"
+                        data-delivery-qr-preview
+                        class="flex shrink-0 flex-col items-center gap-1.5 self-center sm:self-start"
+                    >
+                        <img
+                            :src="route('delivery.qr-svg')"
+                            :alt="__('Delivery menu QR code')"
+                            class="h-36 w-36 rounded-lg border border-border bg-white p-2 shadow-sm"
+                        />
+                        <span class="text-[11px] font-medium text-muted-foreground dark:text-gray-400">
+                            {{ __('Scan for delivery menu') }}
+                        </span>
+                    </div>
                 </div>
             </AppCard>
 
             <!-- Settings -->
             <AppCard>
-                <h3 class="font-heading font-semibold text-ocean-deep mb-4">{{ __('Settings') }}</h3>
+                <h3 class="font-heading font-semibold text-ocean-deep dark:text-gray-100 mb-4">{{ __('Settings') }}</h3>
 
                 <div class="flex gap-6 mb-4">
                     <label class="flex items-center gap-2 text-sm">
@@ -124,7 +196,7 @@ function deleteZone() {
                     </label>
                 </div>
 
-                <p class="text-sm font-medium text-ocean-deep mb-2">{{ __('Accepted payment methods') }}</p>
+                <p class="text-sm font-medium text-ocean-deep dark:text-gray-100 mb-2">{{ __('Accepted payment methods') }}</p>
                 <div class="flex flex-wrap gap-3 mb-4">
                     <label v-for="method in availablePaymentMethods" :key="method" class="flex items-center gap-2 text-sm">
                         <input
@@ -142,7 +214,7 @@ function deleteZone() {
             <!-- Fee zones -->
             <AppCard>
                 <div class="flex items-center justify-between mb-4">
-                    <h3 class="font-heading font-semibold text-ocean-deep">{{ __('Delivery fee zones (by ZIP code range)') }}</h3>
+                    <h3 class="font-heading font-semibold text-ocean-deep dark:text-gray-100">{{ __('Delivery fee zones (by ZIP code range)') }}</h3>
                     <AppButton size="sm" @click="openCreateZone">{{ __('New zone') }}</AppButton>
                 </div>
 
