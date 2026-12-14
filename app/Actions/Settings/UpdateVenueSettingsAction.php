@@ -3,6 +3,7 @@
 namespace App\Actions\Settings;
 
 use App\Http\Requests\Settings\UpdateVenueSettingsRequest;
+use App\Models\Payment\Payment;
 use App\Models\Settings\CoverChargeOption;
 use App\Models\Settings\VenueSettings;
 use App\Models\Tenant\Venue;
@@ -49,6 +50,25 @@ class UpdateVenueSettingsAction
         }
 
         return $settings;
+    }
+
+    /**
+     * Cover options referenced by payments of still-open attendances must be kept so partial payments stay recomputable.
+     *
+     * @return list<string>
+     */
+    private function optionIdsInUseByOpenPayments(): array
+    {
+        return Payment::query()
+            ->whereHas('attendance', fn ($query) => $query->open())
+            ->whereNotNull('cover_quantities')
+            ->get(['id', 'cover_quantities'])
+            ->flatMap(fn (Payment $payment): array => array_column($payment->cover_quantities ?? [], 'id'))
+            ->filter()
+            ->map(fn ($id): string => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -105,6 +125,8 @@ class UpdateVenueSettingsAction
                 $created = CoverChargeOption::query()->create($payload);
                 $keepIds[] = $created->id;
             }
+
+            $keepIds = [...$keepIds, ...$this->optionIdsInUseByOpenPayments()];
 
             $query = CoverChargeOption::query()->where('venue_id', $venue->id);
 

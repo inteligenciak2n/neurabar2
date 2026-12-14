@@ -83,6 +83,49 @@ class PaymentService
     }
 
     /**
+     * Whether removing items worth $removedItemsTotal from the attendance would leave the amount already paid
+     * above the new total. Table-wide payments are evaluated against the whole table, tab payments against the tab.
+     */
+    public function removalWouldUnderpay(Attendance $attendance, float $removedItemsTotal): bool
+    {
+        $table = $attendance->openTableAttendances();
+        $table->load(['payment.paymentItems', 'orders.items.modifiers']);
+
+        // A payment whose items total exceeds its own attendance's items was registered for the whole table.
+        $coversWholeTable = $table->contains(
+            fn (Attendance $item): bool => $item->payment !== null
+                && $item->payment->paidAmount() > 0.009
+                && (float) $item->payment->items_total > $this->itemsTotal($item) + 0.01,
+        );
+
+        $group = $coversWholeTable
+            ? $table
+            : $table->filter(fn (Attendance $item): bool => $item->id === $attendance->id)->values();
+
+        $payments = $group->map(fn (Attendance $item) => $item->payment)->filter();
+        $paid = round((float) $payments->sum(fn ($payment): float => $payment->paidAmount()), 2);
+
+        if ($paid <= 0.009) {
+            return false;
+        }
+
+        $settings = VenueSettings::withoutGlobalScopes()
+            ->where('venue_id', $attendance->venue_id)
+            ->firstOrFail();
+
+        $itemsTotal = max((float) $group->sum(fn (Attendance $item): float => $this->itemsTotal($item)) - $removedItemsTotal, 0);
+        $cover = (float) $payments->sum(fn ($payment): float => $payment->apply_cover ? (float) $payment->cover_charge_total : 0.0);
+        $applyFee = $payments->contains(fn ($payment): bool => (bool) $payment->apply_service_fee);
+        $subtotal = $itemsTotal + $cover;
+        $fee = $applyFee ? round($subtotal * ((float) $settings->service_fee_percent / 100), 2) : 0.0;
+        $delivery = (float) $payments->sum(fn ($payment): float => (float) $payment->delivery_fee_total);
+        $discount = (float) $payments->sum(fn ($payment): float => (float) $payment->discount_amount);
+        $newTotal = round(max($subtotal + $fee + $delivery - $discount, 0), 2);
+
+        return $paid - $newTotal > 0.01;
+    }
+
+    /**
      * @param  iterable<int, Attendance>  $attendances
      * @return array{count: int, quantity: int}
      */

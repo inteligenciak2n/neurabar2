@@ -27,6 +27,27 @@ class RegisterPaymentAction
 
     public function execute(Attendance $attendance, StorePaymentRequest $request): Payment
     {
+        return DB::connection(OperationalConnection::current())->transaction(function () use ($attendance, $request): Payment {
+            $lockQuery = Attendance::query()->orderBy('id')->lockForUpdate();
+
+            if ($attendance->service_location_id !== null) {
+                $lockQuery->where('venue_id', $attendance->venue_id)
+                    ->where('service_location_id', $attendance->service_location_id)
+                    ->open();
+            } else {
+                $lockQuery->whereKey($attendance->id);
+            }
+
+            $lockQuery->get(['id']);
+
+            $locked = Attendance::query()->whereKey($attendance->id)->firstOrFail();
+
+            return $this->registerPayment($locked, $request);
+        });
+    }
+
+    private function registerPayment(Attendance $attendance, StorePaymentRequest $request): Payment
+    {
         if ($attendance->status !== AttendanceStatus::Open) {
             throw ValidationException::withMessages([
                 'attendance' => 'Cannot register payment for a closed attendance.',
@@ -44,6 +65,13 @@ class RegisterPaymentAction
         $this->closeAttendanceAction->assertTableHasNoUnlinkedItems($attendance);
 
         $validated = $request->validated();
+
+        if (round((float) ($validated['discount_amount'] ?? 0), 2) > 0) {
+            throw ValidationException::withMessages([
+                'discount_amount' => 'Discounts can only be applied when paying selected tabs.',
+            ]);
+        }
+
         $applyCover = $request->has('apply_cover') ? $request->boolean('apply_cover') : true;
         $applyServiceFee = $request->has('apply_service_fee') ? $request->boolean('apply_service_fee') : true;
         $partySize = isset($validated['party_size']) ? (int) $validated['party_size'] : (int) $attendance->party_size;
@@ -343,8 +371,8 @@ class RegisterPaymentAction
                 if ($target->status !== AttendanceStatus::Open || ($target->payment?->isSettled() ?? false)) {
                     $tabLabel = (string) ($target->tab?->code ?? $target->code ?? $target->customer_identifier ?? '');
                     $payerName = $target->payment?->created_by
-                        ? (User::query()->whereKey($target->payment->created_by)->value('name') ?? 'outro funcionário')
-                        : 'outro funcionário';
+                        ? (User::query()->whereKey($target->payment->created_by)->value('name') ?? 'another staff member')
+                        : 'another staff member';
                     $paidTimestamp = $target->payment?->paymentItems->max('created_at')
                         ?? $target->closed_at
                         ?? $target->payment?->updated_at
@@ -352,7 +380,7 @@ class RegisterPaymentAction
                     $paidTime = $paidTimestamp->timezone(config('app.timezone'))->format('H:i');
 
                     throw ValidationException::withMessages([
-                        'attendance' => "A Comanda {$tabLabel} já foi paga por {$payerName} às {$paidTime}",
+                        'attendance' => "Tab {$tabLabel} was already paid by {$payerName} at {$paidTime}",
                         'concurrency_tab' => $tabLabel,
                         'concurrency_user' => $payerName,
                         'concurrency_time' => $paidTime,
@@ -455,7 +483,32 @@ class RegisterPaymentAction
             $discountReason = trim((string) ($validated['discount_reason'] ?? ''));
             $requestedDiscountCents = (int) round($requestedDiscount * 100);
 
-            if ($requestedDiscountCents > 0) {
+            $lockedDiscountCents = 0;
+
+            foreach ($tabSpecs as $idx => $spec) {
+                $existingPayment = $spec['existing'];
+                $isLocked = $existingPayment !== null && $existingPayment->paidAmount() > 0.009;
+                $tabSpecs[$idx]['discount_locked'] = $isLocked;
+
+                if ($isLocked) {
+                    $lockedCents = min($spec['gross_cents'], (int) round(((float) $existingPayment->discount_amount) * 100));
+                    $tabSpecs[$idx]['discount_cents'] = $lockedCents;
+                    $tabSpecs[$idx]['discount_reason'] = $lockedCents > 0 ? $existingPayment->discount_reason : null;
+                    $lockedDiscountCents += $lockedCents;
+                }
+            }
+
+            if ($requestedDiscountCents - $lockedDiscountCents < -1) {
+                throw ValidationException::withMessages([
+                    'discount_amount' => 'The discount cannot be changed after a partial payment has been registered.',
+                ]);
+            }
+
+            $newDiscountCents = $requestedDiscountCents - $lockedDiscountCents > 1
+                ? $requestedDiscountCents - $lockedDiscountCents
+                : 0;
+
+            if ($newDiscountCents > 0) {
                 if (! $settings->checkout_discount_enabled) {
                     throw ValidationException::withMessages([
                         'discount_amount' => 'Checkout discount is disabled in establishment settings.',
@@ -485,40 +538,46 @@ class RegisterPaymentAction
                     ]);
                 }
 
-                $discountToDistribute = min($requestedDiscountCents, $grossSelectedCents);
+                $unlockedIdxs = array_keys(array_filter($tabSpecs, fn (array $spec): bool => ! $spec['discount_locked']));
+                $unlockedGrossCents = (int) array_sum(array_map(fn (int $idx): int => $tabSpecs[$idx]['gross_cents'], $unlockedIdxs));
 
-                if ($grossSelectedCents > 0 && $discountToDistribute > 0) {
-                    $allocatedSum = 0;
-                    $remainders = [];
+                if ($unlockedGrossCents <= 0) {
+                    throw ValidationException::withMessages([
+                        'discount_amount' => 'The discount cannot be changed after a partial payment has been registered.',
+                    ]);
+                }
 
-                    foreach ($tabSpecs as $idx => $spec) {
-                        $exact = ($discountToDistribute * $spec['gross_cents']) / $grossSelectedCents;
-                        $floored = min($spec['gross_cents'], (int) floor($exact));
-                        $tabSpecs[$idx]['discount_cents'] = $floored;
-                        $remainders[$idx] = $exact - $floored;
-                        $allocatedSum += $floored;
-                    }
+                $discountToDistribute = min($newDiscountCents, $unlockedGrossCents);
+                $allocatedSum = 0;
+                $remainders = [];
 
-                    $leftover = $discountToDistribute - $allocatedSum;
+                foreach ($unlockedIdxs as $idx) {
+                    $exact = ($discountToDistribute * $tabSpecs[$idx]['gross_cents']) / $unlockedGrossCents;
+                    $floored = min($tabSpecs[$idx]['gross_cents'], (int) floor($exact));
+                    $tabSpecs[$idx]['discount_cents'] = $floored;
+                    $remainders[$idx] = $exact - $floored;
+                    $allocatedSum += $floored;
+                }
 
-                    if ($leftover > 0) {
-                        arsort($remainders);
-                        foreach (array_keys($remainders) as $idx) {
-                            if ($leftover <= 0) {
-                                break;
-                            }
+                $leftover = $discountToDistribute - $allocatedSum;
 
-                            if ($tabSpecs[$idx]['discount_cents'] < $tabSpecs[$idx]['gross_cents']) {
-                                $tabSpecs[$idx]['discount_cents']++;
-                                $leftover--;
-                            }
+                if ($leftover > 0) {
+                    arsort($remainders);
+                    foreach (array_keys($remainders) as $idx) {
+                        if ($leftover <= 0) {
+                            break;
+                        }
+
+                        if ($tabSpecs[$idx]['discount_cents'] < $tabSpecs[$idx]['gross_cents']) {
+                            $tabSpecs[$idx]['discount_cents']++;
+                            $leftover--;
                         }
                     }
+                }
 
-                    foreach ($tabSpecs as $idx => $spec) {
-                        if ($tabSpecs[$idx]['discount_cents'] > 0) {
-                            $tabSpecs[$idx]['discount_reason'] = $discountReason;
-                        }
+                foreach ($unlockedIdxs as $idx) {
+                    if ($tabSpecs[$idx]['discount_cents'] > 0) {
+                        $tabSpecs[$idx]['discount_reason'] = $discountReason;
                     }
                 }
             }

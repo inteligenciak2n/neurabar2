@@ -6,6 +6,7 @@ import Modal from '@/Components/Modal.vue';
 import { useForm, Link, router } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 
 const props = defineProps({
     attendance: Object,
@@ -69,6 +70,7 @@ const props = defineProps({
 });
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
 
 const showConfirm = ref(false);
 const showOrderDetails = ref(false);
@@ -702,7 +704,25 @@ const discountMissingReason = computed(() =>
     && !String(discountReason.value ?? '').trim(),
 );
 
+const discountLocked = computed(() =>
+    selectedOpenAttendances.value.length > 0
+    && selectedOpenAttendances.value.every((attendance) => Number(registeredPaymentFor(attendance)?.paid_amount ?? 0) > 0.009),
+);
+
+const lockedDiscountAmount = computed(() =>
+    Math.round(
+        selectedOpenAttendances.value.reduce(
+            (sum, attendance) => sum + Number(registeredPaymentFor(attendance)?.discount_amount ?? 0),
+            0,
+        ) * 100,
+    ) / 100,
+);
+
 const appliedDiscountAmount = computed(() => {
+    if (discountLocked.value) {
+        return lockedDiscountAmount.value;
+    }
+
     if (!props.checkoutDiscountEnabled || rawDiscountAmount.value <= 0.009) {
         return 0;
     }
@@ -1891,7 +1911,7 @@ function formatCurrency(value) {
                             </button>
 
                             <button
-                                v-if="checkoutDiscountEnabled"
+                                v-if="checkoutDiscountEnabled && !discountLocked"
                                 type="button"
                                 data-add-discount-btn
                                 class="inline-flex min-h-[44px] items-center rounded-xl border px-4 text-sm font-bold transition touch-manipulation"
@@ -1906,7 +1926,7 @@ function formatCurrency(value) {
 
                         <!-- Inline discount editor (toggled via button above) -->
                         <div
-                            v-if="checkoutDiscountEnabled && (showDiscountEditor || discountExceedsLimit || discountMissingReason || form.errors.discount_amount || form.errors.discount_reason)"
+                            v-if="checkoutDiscountEnabled && !discountLocked && (showDiscountEditor || discountExceedsLimit || discountMissingReason || form.errors.discount_amount || form.errors.discount_reason)"
                             data-discount-section
                             class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-700 dark:bg-slate-800/50"
                         >
@@ -2562,6 +2582,7 @@ function formatCurrency(value) {
                                                 {{ __('Ready') }}
                                             </button>
                                             <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                                                 type="button"
                                                 data-delete-item
                                                 class="min-h-[36px] rounded-lg bg-red-600 px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
@@ -2595,6 +2616,7 @@ function formatCurrency(value) {
                                                 :color="item.preparation_status.color"
                                             />
                                             <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                                                 type="button"
                                                 data-delete-item
                                                 class="min-h-[36px] rounded-lg bg-red-600 px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"

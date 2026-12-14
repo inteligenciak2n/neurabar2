@@ -1211,7 +1211,7 @@ class PaymentTest extends TestCase
 
         $response->assertSessionHasErrors(['attendance', 'concurrency_tab', 'concurrency_user', 'concurrency_time']);
         $errorMessage = session('errors')->first('attendance');
-        $this->assertStringContainsString('A Comanda 3 já foi paga por Luis às', $errorMessage);
+        $this->assertStringContainsString('Tab 3 was already paid by Luis at', $errorMessage);
 
         // Primary must remain open (transaction rolled back cleanly)
         $this->assertDatabaseHas('attendances', ['id' => $primary->id, 'status' => 'open']);
@@ -1265,6 +1265,64 @@ class PaymentTest extends TestCase
     /**
      * @return array{0: Attendance, 1: Attendance}
      */
+    public function test_single_attendance_payment_rejects_discounts(): void
+    {
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Owner, $venue);
+
+        $attendance = $this->createAttendanceWithItems($venue, 50.00, 1);
+
+        $this->post(route('payment.store', $attendance->id), [
+            'discount_amount' => 5.00,
+            'discount_reason' => 'Cortesia',
+            'methods' => [['type' => 'pix', 'amount' => 50.00]],
+        ])->assertSessionHasErrors('discount_amount');
+
+        $this->assertDatabaseMissing('payments', ['attendance_id' => $attendance->id]);
+    }
+
+    public function test_discount_is_locked_once_a_partial_payment_exists(): void
+    {
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Owner, $venue);
+
+        [, $companion] = $this->createTableAttendances($venue);
+        VenueSettings::withoutGlobalScopes()
+            ->where('venue_id', $venue->id)
+            ->update(['checkout_discount_enabled' => true]);
+
+        $payload = fn (float $discount, float $amount): array => [
+            'attendance_ids' => [$companion->id],
+            'tab_party_sizes' => [$companion->id => 1],
+            'apply_cover' => true,
+            'apply_service_fee' => true,
+            'discount_amount' => $discount,
+            'discount_reason' => 'Cortesia',
+            'methods' => [['type' => 'pix', 'amount' => $amount]],
+        ];
+
+        // 66.00 - 6.00 = 60.00 due; pay 20.00 first (partial)
+        $this->post(route('payment.store', $companion->id), $payload(6.00, 20.00))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('attendances', ['id' => $companion->id, 'status' => 'open']);
+
+        // Removing or reducing the discount is refused
+        $this->post(route('payment.store', $companion->id), $payload(0.00, 40.00))->assertSessionHasErrors('discount_amount');
+        $this->post(route('payment.store', $companion->id), $payload(3.00, 40.00))->assertSessionHasErrors('discount_amount');
+
+        // Raising it is refused too, since the only tab already has a payment
+        $this->post(route('payment.store', $companion->id), $payload(10.00, 40.00))->assertSessionHasErrors('discount_amount');
+
+        // Re-sending the locked discount settles the tab
+        $this->post(route('payment.store', $companion->id), $payload(6.00, 40.00))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('attendances', ['id' => $companion->id, 'status' => 'closed']);
+        $this->assertDatabaseHas('payments', [
+            'attendance_id' => $companion->id,
+            'discount_amount' => 6.00,
+            'grand_total' => 60.00,
+        ]);
+    }
+
     private function createTableAttendances(Venue $venue): array
     {
         $location = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesa 30']);

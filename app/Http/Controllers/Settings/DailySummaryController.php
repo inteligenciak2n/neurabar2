@@ -423,7 +423,7 @@ class DailySummaryController extends Controller
     {
         $parts = array_filter([
             $attendance->serviceLocation?->name,
-            $attendance->tabLabel() !== null ? 'Cmd '.$attendance->tabLabel() : null,
+            $attendance->tabLabel() !== null ? 'Tab '.$attendance->tabLabel() : null,
         ]);
 
         if ($parts !== []) {

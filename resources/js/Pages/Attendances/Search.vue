@@ -5,8 +5,10 @@ import Modal from '@/Components/Modal.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
 
 const props = defineProps({
     openAttendances: { type: Array, default: () => [] },
@@ -516,6 +518,7 @@ const isOrderNudged = (card) => {
                 </h2>
                 <div class="flex items-center gap-2">
                     <Link
+                        v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                         :href="route('attendances.correct')"
                         data-search-open-correct
                         class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#1E293B] hover:bg-slate-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"

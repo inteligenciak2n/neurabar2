@@ -149,9 +149,9 @@ class AttendanceController extends Controller
                 'venue_id' => $attendance->venue_id,
                 'attendance_id' => $attendance->id,
                 'event_type' => AttendanceAuditLog::TYPE_TAB_TABLE_CHANGED,
-                'summary' => $tabCode !== null ? "Comanda {$tabCode} trocou de mesa" : 'Atendimento trocou de mesa',
-                'from_label' => $previousLocationName ?? 'Sem mesa',
-                'to_label' => $attendance->serviceLocation?->name ?? 'Sem mesa',
+                'summary' => $tabCode !== null ? "Tab {$tabCode} changed table" : 'Attendance changed table',
+                'from_label' => $previousLocationName ?? 'No table',
+                'to_label' => $attendance->serviceLocation?->name ?? 'No table',
                 'performed_by' => $request->user()?->id,
                 'performed_by_name' => $request->user()?->name,
             ]);

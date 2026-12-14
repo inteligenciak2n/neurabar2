@@ -3,6 +3,7 @@
 namespace App\Actions\Orders;
 
 use App\Enums\AttendanceStatus;
+use App\Events\Kitchen\OrderItemsCancelled;
 use App\Events\Kitchen\OrderStatusUpdated;
 use App\Models\Orders\Attendance;
 use App\Models\Orders\AttendanceAuditLog;
@@ -12,6 +13,7 @@ use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\ServiceLocation;
 use App\Models\Settings\Tab;
 use App\Models\User;
+use App\Services\Payment\PaymentService;
 use App\Support\OperationalConnection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class CorrectAttendanceAction
 {
+    public function __construct(private PaymentService $paymentService) {}
+
     /**
      * @param  array{
      *   action: string,
@@ -71,6 +75,7 @@ class CorrectAttendanceAction
             }
         }
 
+        $cancelledOrderIds = [];
         $actorName = $userId !== null ? User::query()->whereKey($userId)->value('name') : null;
         $ordersToBroadcast = [];
 
@@ -82,9 +87,12 @@ class CorrectAttendanceAction
             $reason,
             $userId,
             $actorName,
-            &$ordersToBroadcast
+            &$ordersToBroadcast,
+            &$cancelledOrderIds
         ): void {
             if ($action === 'cancel_items') {
+                $this->assertPaidAmountsStayCovered($items);
+                $cancelledOrderIds = $items->pluck('order_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
                 $this->cancelItems($venueId, $items, $reason, $userId, $actorName);
 
                 return;
@@ -99,11 +107,14 @@ class CorrectAttendanceAction
                     $userId,
                 );
 
+                $items = $this->itemsOutsideDestination($items, $destination);
+                $this->assertPaidAmountsStayCovered($items, $destination);
+
                 $destination->loadMissing(['tab:id,code', 'serviceLocation:id,name']);
                 $fromLabel = $this->describeItemsOrigin($items, 'tab');
                 $toLabel = $destination->tabLabel() !== null
-                    ? 'Comanda '.$destination->tabLabel()
-                    : ($destination->serviceLocation?->name ?? 'Comanda');
+                    ? 'Tab '.$destination->tabLabel()
+                    : ($destination->serviceLocation?->name ?? 'Tab');
 
                 $ordersToBroadcast = $this->moveItemsToAttendance($items, $destination, $reason);
 
@@ -112,7 +123,7 @@ class CorrectAttendanceAction
                     'venue_id' => $venueId,
                     'attendance_id' => $destination->id,
                     'event_type' => AttendanceAuditLog::TYPE_ITEMS_MOVED_TAB,
-                    'summary' => $count === 1 ? '1 item movido' : "{$count} itens movidos",
+                    'summary' => $count === 1 ? '1 item moved' : "{$count} items moved",
                     'from_label' => $fromLabel,
                     'to_label' => $toLabel,
                     'reason' => $reason !== '' ? $reason : null,
@@ -135,6 +146,10 @@ class CorrectAttendanceAction
                 );
             }
         });
+
+        foreach ($cancelledOrderIds as $orderId) {
+            event(new OrderItemsCancelled($venueId, $orderId));
+        }
 
         foreach ($ordersToBroadcast as $order) {
             $fresh = $order->fresh(['attendance']);
@@ -171,7 +186,7 @@ class CorrectAttendanceAction
             $itemName = $item->combo?->name ?? $item->product?->name ?? 'Item';
             $locationParts = array_filter([
                 $attendance?->serviceLocation?->name,
-                $attendance?->tabLabel() !== null ? 'Cmd '.$attendance->tabLabel() : null,
+                $attendance?->tabLabel() !== null ? 'Tab '.$attendance->tabLabel() : null,
             ]);
 
             AttendanceAuditLog::create([
@@ -198,7 +213,7 @@ class CorrectAttendanceAction
 
         if ($reason !== '') {
             foreach ($affectedAttendances as $attendance) {
-                $this->appendNote($attendance, '[Cancelamento] '.$reason);
+                $this->appendNote($attendance, '[Cancellation] '.$reason);
             }
         }
     }
@@ -326,11 +341,11 @@ class CorrectAttendanceAction
                 ->exists();
 
             if ($singleSource->hasTab() && ! $targetHasOpen && $items->count() === $totalItemsOnSource) {
-                $previousTableName = $singleSource->serviceLocation?->name ?? 'Sem mesa';
+                $previousTableName = $singleSource->serviceLocation?->name ?? 'No table';
                 $singleSource->update(['service_location_id' => $targetLocation->id]);
 
                 if ($reason !== '') {
-                    $this->appendNote($singleSource, '[Correção] '.$reason);
+                    $this->appendNote($singleSource, '[Correction] '.$reason);
                 }
 
                 $tabCode = $singleSource->tabLabel();
@@ -338,7 +353,7 @@ class CorrectAttendanceAction
                     'venue_id' => $venueId,
                     'attendance_id' => $singleSource->id,
                     'event_type' => AttendanceAuditLog::TYPE_TAB_TABLE_CHANGED,
-                    'summary' => $tabCode !== null ? "Comanda {$tabCode} trocou de mesa" : 'Atendimento trocou de mesa',
+                    'summary' => $tabCode !== null ? "Tab {$tabCode} changed table" : 'Attendance changed table',
                     'from_label' => $previousTableName,
                     'to_label' => $targetLocation->name,
                     'reason' => $reason !== '' ? $reason : null,
@@ -378,6 +393,9 @@ class CorrectAttendanceAction
             ]);
         }
 
+        $items = $this->itemsOutsideDestination($items, $destination);
+        $this->assertPaidAmountsStayCovered($items, $destination);
+
         $fromLabel = $this->describeItemsOrigin($items, 'table');
         $orders = $this->moveItemsToAttendance($items, $destination, $reason);
 
@@ -386,7 +404,7 @@ class CorrectAttendanceAction
             'venue_id' => $venueId,
             'attendance_id' => $destination->id,
             'event_type' => AttendanceAuditLog::TYPE_ITEMS_MOVED_TABLE,
-            'summary' => $count === 1 ? '1 item movido' : "{$count} itens movidos",
+            'summary' => $count === 1 ? '1 item moved' : "{$count} items moved",
             'from_label' => $fromLabel,
             'to_label' => $targetLocation->name,
             'reason' => $reason !== '' ? $reason : null,
@@ -411,19 +429,19 @@ class CorrectAttendanceAction
                 }
 
                 if ($mode === 'table') {
-                    return $attendance->serviceLocation?->name ?? 'Sem mesa';
+                    return $attendance->serviceLocation?->name ?? 'No table';
                 }
 
                 return $attendance->tabLabel() !== null
-                    ? 'Comanda '.$attendance->tabLabel()
-                    : ($attendance->serviceLocation?->name ?? 'Atendimento');
+                    ? 'Tab '.$attendance->tabLabel()
+                    : ($attendance->serviceLocation?->name ?? 'Attendance');
             })
             ->filter()
             ->unique()
             ->values();
 
         if ($labels->isEmpty()) {
-            return 'Atendimento';
+            return 'Attendance';
         }
 
         return $labels->implode(', ');
@@ -489,10 +507,70 @@ class CorrectAttendanceAction
         }
 
         if ($reason !== '') {
-            $this->appendNote($destination, '[Correção] '.$reason);
+            $this->appendNote($destination, '[Correction] '.$reason);
         }
 
         return $touchedOrders;
+    }
+
+    /**
+     * @param  Collection<int, OrderItem>  $items
+     * @return Collection<int, OrderItem>
+     */
+    private function itemsOutsideDestination(Collection $items, Attendance $destination): Collection
+    {
+        $movable = $items
+            ->filter(fn (OrderItem $item): bool => (string) $item->order?->attendance_id !== (string) $destination->id)
+            ->values();
+
+        if ($movable->isEmpty()) {
+            throw ValidationException::withMessages([
+                'item_ids' => 'The selected items are already on the destination.',
+            ]);
+        }
+
+        return $movable;
+    }
+
+    /**
+     * Blocks removals that would leave the amount already paid above the new total of the source table/tab.
+     * When a destination is given, items that stay within the same table do not reduce its total.
+     *
+     * @param  Collection<int, OrderItem>  $items
+     */
+    private function assertPaidAmountsStayCovered(Collection $items, ?Attendance $destination = null): void
+    {
+        $removedByGroup = [];
+
+        foreach ($items as $item) {
+            $source = $item->order?->attendance;
+
+            if ($source === null) {
+                continue;
+            }
+
+            if (
+                $destination !== null
+                && $source->service_location_id !== null
+                && (string) $source->service_location_id === (string) $destination->service_location_id
+            ) {
+                continue;
+            }
+
+            $modifiersTotal = $item->modifiers->sum(fn ($modifier): float => (float) $modifier->extra_price_snapshot);
+            $key = (string) ($source->service_location_id ?? $source->id);
+            $removedByGroup[$key]['attendance'] = $source;
+            $removedByGroup[$key]['total'] = ($removedByGroup[$key]['total'] ?? 0.0)
+                + ((float) $item->unit_price + $modifiersTotal) * (int) $item->quantity;
+        }
+
+        foreach ($removedByGroup as $group) {
+            if ($this->paymentService->removalWouldUnderpay($group['attendance'], round($group['total'], 2))) {
+                throw ValidationException::withMessages([
+                    'item_ids' => 'Cannot remove these items: the amount already paid exceeds the new total.',
+                ]);
+            }
+        }
     }
 
     private function appendNote(Attendance $attendance, string $line): void

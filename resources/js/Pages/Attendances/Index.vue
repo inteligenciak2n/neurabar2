@@ -9,10 +9,12 @@ import { useForm, Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useNotificationSound } from '@/Composables/useNotificationSound';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 import { groupTabsByPrefix } from '@/Utils/tabRows';
 import { attendanceMatchesLocator } from '@/Utils/attendanceLocator';
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
 
 const props = defineProps({
     attendances: Array,
@@ -850,6 +852,7 @@ onUnmounted(() => {
                         <span>{{ searchButtonLabel }}</span>
                     </AppButton>
                     <AppButton
+                        v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                         :href="route('attendances.correct')"
                         data-open-correct
                         variant="secondary"

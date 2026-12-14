@@ -80,7 +80,7 @@ Route::middleware([
     'tenant',
 ])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard')->middleware('module:menu');
-    Route::get('/dashboard/daily-summary', [DailySummaryController::class, 'index'])->name('dashboard.daily-summary')->middleware('module:menu');
+    Route::get('/dashboard/daily-summary', [DailySummaryController::class, 'index'])->name('dashboard.daily-summary')->middleware(['module:menu', 'role:owner,general_manager']);
 
     // Menu — edit routes restricted to managers; products page accessible by all
     Route::prefix('menu')->name('menu.')->middleware(['module:menu', 'role:owner,general_manager'])->group(function () {
@@ -130,8 +130,8 @@ Route::middleware([
         Route::get('/search', [AttendanceSearchController::class, 'index'])->name('search');
         Route::put('/search/orders/{order}/deliver', [AttendanceSearchController::class, 'deliverOrder'])->name('search.deliver-order');
         Route::post('/search/orders/{order}/nudge', [AttendanceSearchController::class, 'nudgeOrder'])->name('search.nudge-order');
-        Route::get('/correct', [AttendanceCorrectionController::class, 'index'])->name('correct');
-        Route::post('/correct', [AttendanceCorrectionController::class, 'store'])->name('correct.store');
+        Route::get('/correct', [AttendanceCorrectionController::class, 'index'])->name('correct')->middleware('role:owner,general_manager,section_manager');
+        Route::post('/correct', [AttendanceCorrectionController::class, 'store'])->name('correct.store')->middleware('role:owner,general_manager,section_manager');
         Route::get('/create', [AttendanceController::class, 'create'])->name('create');
         Route::get('/customers/lookup', [VenueCustomerLookupController::class, 'show'])->name('customers.lookup');
         Route::post('/neighborhoods', [AttendantNeighborhoodController::class, 'store'])->name('neighborhoods.store');
@@ -148,7 +148,7 @@ Route::middleware([
     // Order Taker
     Route::get('/orders/take/{attendance}', [OrderController::class, 'create'])->name('orders.take')->middleware('module:menu');
     Route::put('/orders/items/{item}/ready', [OrderItemController::class, 'markReady'])->name('orders.items.ready')->middleware('module:menu');
-    Route::delete('/orders/items/{item}', [OrderItemController::class, 'destroy'])->name('orders.items.destroy')->middleware('module:menu');
+    Route::delete('/orders/items/{item}', [OrderItemController::class, 'destroy'])->name('orders.items.destroy')->middleware(['module:menu', 'role:owner,general_manager,section_manager']);
 
     // Service requests — shared by the Direct Garçom panel and the Attendances panel,
     // deliberately outside module:direct_waiter/module:taker (ServiceRequest is already

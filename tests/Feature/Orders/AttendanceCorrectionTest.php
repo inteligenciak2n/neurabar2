@@ -29,7 +29,7 @@ class AttendanceCorrectionTest extends TestCase
     public function test_attendant_can_view_correction_wizard_with_open_items_and_destinations(): void
     {
         $venue = Venue::factory()->create();
-        $user = $this->loginAs(UserRole::Attendant, $venue);
+        $user = $this->loginAs(UserRole::SectionManager, $venue);
 
         $channel = AttendanceChannel::factory()->create(['venue_id' => $venue->id, 'requires_tab' => true]);
         $table2 = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesa 2']);
@@ -94,7 +94,7 @@ class AttendanceCorrectionTest extends TestCase
         Event::fake([OrderStatusUpdated::class]);
 
         $venue = Venue::factory()->create();
-        $user = $this->loginAs(UserRole::Attendant, $venue);
+        $user = $this->loginAs(UserRole::SectionManager, $venue);
 
         $channel = AttendanceChannel::factory()->create(['venue_id' => $venue->id, 'requires_tab' => true]);
         $table2 = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesa 2']);
@@ -183,7 +183,7 @@ class AttendanceCorrectionTest extends TestCase
     public function test_moving_items_to_a_free_tab_opens_that_tab_on_the_same_table(): void
     {
         $venue = Venue::factory()->create();
-        $user = $this->loginAs(UserRole::Attendant, $venue);
+        $user = $this->loginAs(UserRole::SectionManager, $venue);
 
         $channel = AttendanceChannel::factory()->create(['venue_id' => $venue->id, 'requires_tab' => true]);
         $table2 = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesa 2']);
@@ -232,7 +232,7 @@ class AttendanceCorrectionTest extends TestCase
     public function test_moving_all_items_of_tab_to_free_table_relocates_tab_cleanly(): void
     {
         $venue = Venue::factory()->create();
-        $user = $this->loginAs(UserRole::Attendant, $venue);
+        $user = $this->loginAs(UserRole::SectionManager, $venue);
 
         $channel = AttendanceChannel::factory()->create(['venue_id' => $venue->id, 'requires_tab' => true]);
         $table2 = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesa 2']);
@@ -280,7 +280,7 @@ class AttendanceCorrectionTest extends TestCase
     public function test_cancelling_all_items_deletes_items_and_empty_order(): void
     {
         $venue = Venue::factory()->create();
-        $user = $this->loginAs(UserRole::Attendant, $venue);
+        $user = $this->loginAs(UserRole::SectionManager, $venue);
 
         $channel = AttendanceChannel::factory()->create(['venue_id' => $venue->id]);
         $menu = Menu::factory()->create(['venue_id' => $venue->id]);
@@ -323,7 +323,7 @@ class AttendanceCorrectionTest extends TestCase
     {
         $venueA = Venue::factory()->create();
         $venueB = Venue::factory()->create();
-        $this->loginAs(UserRole::Attendant, $venueA);
+        $this->loginAs(UserRole::SectionManager, $venueA);
 
         $channelB = AttendanceChannel::factory()->create(['venue_id' => $venueB->id]);
         $menuB = Menu::factory()->create(['venue_id' => $venueB->id]);

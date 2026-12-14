@@ -4,8 +4,10 @@ import AppButton from '@/Components/AppButton.vue';
 import { router, usePage, Link } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
 
 const props = defineProps({
     open_attendances_count: Number,
@@ -282,6 +284,7 @@ onUnmounted(() => {
                     </div>
 
                     <AppButton
+                        v-if="hasRole(['owner', 'general_manager'])"
                         :href="route('dashboard.daily-summary')"
                         data-open-daily-summary
                         variant="primary"

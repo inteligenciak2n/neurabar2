@@ -4,12 +4,13 @@ namespace App\Http\Controllers\Orders;
 
 use App\Actions\Kitchen\UpdateItemStatusAction;
 use App\Actions\Orders\DeleteOrderItemAction;
+use App\Http\Controllers\Controller;
 use App\Models\Orders\OrderItem;
 use App\Models\Settings\PreparationStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 
-class OrderItemController
+class OrderItemController extends Controller
 {
     public function markReady(OrderItem $item, UpdateItemStatusAction $action): RedirectResponse
     {

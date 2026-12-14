@@ -48,7 +48,7 @@ class StoreDeliveryOrderRequest extends FormRequest
             'items.*.modifiers.*' => ['uuid', Rule::exists(ModifierOption::class, 'id')],
 
             'methods' => ['required', 'array', 'min:1'],
-            'methods.*.type' => ['required', Rule::enum(PaymentMethod::class)],
+            'methods.*.type' => ['required', Rule::in(PaymentMethod::values())],
             'methods.*.amount' => ['required', 'numeric', 'min:0.01'],
             'methods.*.notes' => ['nullable', 'string', 'max:255'],
         ];

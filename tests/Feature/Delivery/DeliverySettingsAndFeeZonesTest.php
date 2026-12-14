@@ -92,4 +92,17 @@ class DeliverySettingsAndFeeZonesTest extends TestCase
             'pickup_enabled' => false,
         ]);
     }
+
+    public function test_table_credit_cannot_be_an_accepted_delivery_payment_method(): void
+    {
+        $venue = Venue::factory()->create();
+        $this->enableDeliveryModule($venue);
+        $this->loginAs(UserRole::Owner, $venue);
+
+        $this->put(route('delivery.settings.update'), [
+            'accepted_delivery_payment_methods' => ['cash', 'table_credit'],
+            'delivery_enabled' => true,
+            'pickup_enabled' => false,
+        ])->assertSessionHasErrors('accepted_delivery_payment_methods.1');
+    }
 }

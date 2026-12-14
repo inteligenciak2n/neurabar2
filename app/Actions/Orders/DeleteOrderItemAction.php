@@ -3,8 +3,10 @@
 namespace App\Actions\Orders;
 
 use App\Enums\AttendanceStatus;
+use App\Events\Kitchen\OrderItemsCancelled;
 use App\Models\Orders\AttendanceAuditLog;
 use App\Models\Orders\OrderItem;
+use App\Services\Payment\PaymentService;
 use App\Support\OperationalConnection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 class DeleteOrderItemAction
 {
+    public function __construct(private PaymentService $paymentService) {}
+
     public function execute(OrderItem $item): void
     {
         $item->loadMissing([
@@ -41,10 +45,18 @@ class DeleteOrderItemAction
         $itemName = $item->combo?->name ?? $item->product?->name ?? 'Item';
         $locationParts = array_filter([
             $attendance->serviceLocation?->name,
-            $attendance->tabLabel() !== null ? 'Cmd '.$attendance->tabLabel() : null,
+            $attendance->tabLabel() !== null ? 'Tab '.$attendance->tabLabel() : null,
         ]);
 
+        $orderId = (string) $item->order_id;
+
         DB::connection(OperationalConnection::current())->transaction(function () use ($item, $attendance, $actor, $lineTotal, $itemName, $locationParts): void {
+            if ($this->paymentService->removalWouldUnderpay($attendance, $lineTotal)) {
+                throw ValidationException::withMessages([
+                    'item' => 'Cannot remove this item: the amount already paid exceeds the new total.',
+                ]);
+            }
+
             AttendanceAuditLog::create([
                 'venue_id' => $attendance->venue_id,
                 'attendance_id' => $attendance->id,
@@ -64,5 +76,7 @@ class DeleteOrderItemAction
                 $order->delete();
             }
         });
+
+        event(new OrderItemsCancelled($attendance->venue_id, $orderId));
     }
 }

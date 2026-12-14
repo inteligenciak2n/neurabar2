@@ -16,6 +16,7 @@ import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { toast } from 'vue-sonner';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 
 defineOptions({ name: 'PreviewAttendant' });
 
@@ -58,6 +59,7 @@ const props = defineProps({
 });
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
 const inertiaPage = usePage();
 
 const mainTab = ref('order');
@@ -2685,6 +2687,7 @@ const deleteConfirmedItem = () => {
                                                 {{ __('Ready') }}
                                             </button>
                                             <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                                                 type="button"
                                                 data-delete-item
                                                 class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
@@ -2716,6 +2719,7 @@ const deleteConfirmedItem = () => {
                                                 :color="item.preparation_status.color"
                                             />
                                             <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
                                                 type="button"
                                                 data-delete-item
                                                 class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
