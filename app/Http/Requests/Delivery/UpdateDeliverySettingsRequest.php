@@ -18,7 +18,7 @@ class UpdateDeliverySettingsRequest extends FormRequest
     {
         return [
             'accepted_delivery_payment_methods' => ['required', 'array', 'min:1'],
-            'accepted_delivery_payment_methods.*' => [Rule::enum(PaymentMethod::class)],
+            'accepted_delivery_payment_methods.*' => [Rule::in(PaymentMethod::values())],
             'delivery_enabled' => ['required', 'boolean'],
             'pickup_enabled' => ['required', 'boolean'],
         ];

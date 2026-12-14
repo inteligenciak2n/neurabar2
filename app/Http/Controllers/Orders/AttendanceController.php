@@ -13,10 +13,13 @@ use App\Http\Requests\Orders\StoreAttendanceRequest;
 use App\Http\Requests\Orders\StoreAttendantOrderRequest;
 use App\Http\Requests\Orders\UpdateAttendanceRequest;
 use App\Models\Orders\Attendance;
+use App\Models\Orders\AttendanceAuditLog;
 use App\Models\Orders\ServiceRequest;
 use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\ServiceLocation;
 use App\Models\Settings\Tab;
+use App\Services\Payment\TableCreditService;
+use App\Support\VenueOperationConfig;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,9 +43,9 @@ class AttendanceController extends Controller
 
     public function takeOrder(StoreAttendantOrderRequest $request, TakeAttendantOrderAction $action): RedirectResponse
     {
-        $action->execute(app('tenant'), $request);
+        $orders = $action->executeBatch(app('tenant'), $request);
 
-        return back();
+        return back()->with('placed_order_number', $orders->last()->order_number);
     }
 
     public function store(StoreAttendanceRequest $request, OpenAttendanceAction $action)
@@ -92,14 +95,22 @@ class AttendanceController extends Controller
                 ->values();
         }
 
+        $tabsEnabled = VenueOperationConfig::forVenue($venue->id)->tabsEnabled;
+
+        if (! $tabsEnabled && $attendance->attendanceChannel !== null) {
+            $attendance->attendanceChannel->setAttribute('requires_tab', false);
+        }
+
         $occupiedTabIds = Attendance::open()->whereNotNull('tab_id')->pluck('tab_id');
 
-        $availableTabs = Tab::query()
-            ->where('venue_id', $venue->id)
-            ->where('active', true)
-            ->whereNotIn('id', $occupiedTabIds)
-            ->orderByRaw('length(code), code')
-            ->get(['id', 'code']);
+        $availableTabs = $tabsEnabled
+            ? Tab::query()
+                ->where('venue_id', $venue->id)
+                ->where('active', true)
+                ->whereNotIn('id', $occupiedTabIds)
+                ->orderByRaw('length(code), code')
+                ->get(['id', 'code'])
+            : collect();
 
         return Inertia::render('Attendances/Show', [
             'attendance' => $attendance,
@@ -118,10 +129,36 @@ class AttendanceController extends Controller
 
     public function update(UpdateAttendanceRequest $request, Attendance $attendance)
     {
+        $attendance->loadMissing(['serviceLocation:id,name', 'tab:id,code']);
+        $previousLocationId = $attendance->service_location_id;
+        $previousLocationName = $attendance->serviceLocation?->name;
+
         try {
             $attendance->update($request->validated());
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['code' => 'This tab card is already in use.']);
+        }
+
+        if (
+            array_key_exists('service_location_id', $request->validated())
+            && (string) $previousLocationId !== (string) $attendance->service_location_id
+        ) {
+            $attendance->load('serviceLocation:id,name');
+            $tabCode = $attendance->tabLabel();
+            AttendanceAuditLog::create([
+                'venue_id' => $attendance->venue_id,
+                'attendance_id' => $attendance->id,
+                'event_type' => AttendanceAuditLog::TYPE_TAB_TABLE_CHANGED,
+                'summary' => $tabCode !== null ? "Tab {$tabCode} changed table" : 'Attendance changed table',
+                'from_label' => $previousLocationName ?? 'No table',
+                'to_label' => $attendance->serviceLocation?->name ?? 'No table',
+                'performed_by' => $request->user()?->id,
+                'performed_by_name' => $request->user()?->name,
+            ]);
+        }
+
+        if ($request->boolean('stay')) {
+            return back();
         }
 
         return redirect()->route('attendances.show', $attendance->id);
@@ -152,12 +189,28 @@ class AttendanceController extends Controller
                 'serviceLocation',
                 'createdBy',
                 'deliveryAddress',
+                'payment.paymentItems',
                 'orders' => fn ($q) => $q->latest(),
                 'orders.items.product:id,name',
                 'orders.items.combo:id,name',
+                'orders.items.preparationStatus:id,is_final',
             ])
             ->latest()
             ->get();
+
+        $tableCreditService = app(TableCreditService::class);
+        $tableCredits = [];
+
+        $attendances->each(function (Attendance $attendance) use ($tableCreditService, &$tableCredits): void {
+            $attendance->setAttribute('paid_amount', $attendance->payment?->paidAmount() ?? 0.0);
+
+            if ($attendance->service_location_id !== null && ! array_key_exists((string) $attendance->service_location_id, $tableCredits)) {
+                $balance = $tableCreditService->availableBalance($attendance);
+                if ($balance > 0.009) {
+                    $tableCredits[(string) $attendance->service_location_id] = $balance;
+                }
+            }
+        });
 
         $serviceLocations = ServiceLocation::withoutGlobalScopes()
             ->where('venue_id', $venue->id)
@@ -174,7 +227,7 @@ class AttendanceController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'requires_tab', 'requires_customer_identifier', 'uses_service_location', 'color']);
 
-        $tabs = Tab::query()
+        $allAvailableTabs = Tab::query()
             ->where('venue_id', $venue->id)
             ->where('active', true)
             ->whereNotIn('id', $occupiedTabIds)
@@ -189,15 +242,41 @@ class AttendanceController extends Controller
             ->limit(50)
             ->get(['id', 'service_location_id', 'attendance_id', 'type', 'status', 'created_at']);
 
+        $opConfig = VenueOperationConfig::forVenue(
+            venueId: $venue->id,
+            channels: $channels,
+            serviceLocations: $serviceLocations,
+            openAttendances: $attendances,
+        );
+
+        if (! $opConfig->tabsEnabled) {
+            $channels->each(fn (AttendanceChannel $ch) => $ch->setAttribute('requires_tab', false));
+            $attendances->each(function (Attendance $attendance): void {
+                if ($attendance->attendanceChannel !== null) {
+                    $attendance->attendanceChannel->setAttribute('requires_tab', false);
+                }
+            });
+        }
+
+        $tabs = $opConfig->tabsEnabled ? $allAvailableTabs : collect();
+
         return Inertia::render('Attendances/Index', [
             'attendances' => $attendances,
+            'tableCredits' => $tableCredits,
             'serviceLocations' => $serviceLocations,
             'channels' => $channels,
             'tabs' => $tabs,
-            'tabSeries' => $venue->tabSeries()->orderBy('prefix')->get(['id', 'prefix', 'notes']),
+            'tabSeries' => $opConfig->tabsEnabled
+                ? $venue->tabSeries()->orderBy('prefix')->get(['id', 'prefix', 'notes'])
+                : collect(),
             'venueId' => $venue->id,
             'serviceCallRequests' => $serviceCallRequests,
             'startWithForm' => $startWithForm,
+            'usesTabs' => $opConfig->usesTabs,
+            'usesTables' => $opConfig->usesLocations,
+            'locationLabel' => $opConfig->locationLabel,
+            'locationLabelPlural' => $opConfig->locationLabelPlural,
+            'isCustomLocationLabel' => $opConfig->isCustomLocationLabel,
         ]);
     }
 }

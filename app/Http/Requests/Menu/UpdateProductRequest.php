@@ -56,6 +56,7 @@ class UpdateProductRequest extends FormRequest
             'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
             'remove_photo' => ['sometimes', 'boolean'],
             'active' => ['boolean'],
+            'available_for_delivery' => ['sometimes', 'boolean'],
         ];
     }
 }

@@ -30,6 +30,9 @@ class VenueSettings extends Model
         'venue_id',
         'cover_charge',
         'service_fee_percent',
+        'checkout_discount_enabled',
+        'checkout_discount_max_amount',
+        'checkout_discount_max_percent',
         'table_count',
         'tabs_enabled',
         'accepted_delivery_payment_methods',
@@ -43,6 +46,9 @@ class VenueSettings extends Model
         return [
             'cover_charge' => 'decimal:2',
             'service_fee_percent' => 'decimal:2',
+            'checkout_discount_enabled' => 'boolean',
+            'checkout_discount_max_amount' => 'decimal:2',
+            'checkout_discount_max_percent' => 'decimal:2',
             'table_count' => 'integer',
             'tabs_enabled' => 'boolean',
             'accepted_delivery_payment_methods' => 'array',
@@ -111,5 +117,14 @@ class VenueSettings extends Model
     public function acceptedDeliveryPaymentMethods(): array
     {
         return $this->accepted_delivery_payment_methods ?? PaymentMethod::values();
+    }
+
+    public static function tabsEnabledForVenue(string $venueId): bool
+    {
+        $value = self::withoutGlobalScopes()
+            ->where('venue_id', $venueId)
+            ->value('tabs_enabled');
+
+        return $value === null ? true : (bool) $value;
     }
 }

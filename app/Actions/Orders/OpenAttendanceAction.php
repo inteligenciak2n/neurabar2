@@ -7,6 +7,7 @@ use App\Http\Requests\Orders\StoreAttendanceRequest;
 use App\Models\Orders\Attendance;
 use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\Tab;
+use App\Models\Settings\VenueSettings;
 use App\Models\Tenant\Venue;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +26,8 @@ class OpenAttendanceAction
             ]);
         }
 
-        $tabId = $this->resolvedTabId($channel, $data['tab_id'] ?? null);
+        $tabsEnabled = VenueSettings::tabsEnabledForVenue($venue->id);
+        $tabId = $this->resolvedTabId($channel, $data['tab_id'] ?? null, $tabsEnabled);
 
         try {
             return Attendance::create([
@@ -45,9 +47,9 @@ class OpenAttendanceAction
         }
     }
 
-    private function resolvedTabId(?AttendanceChannel $channel, ?string $tabId): ?string
+    private function resolvedTabId(?AttendanceChannel $channel, ?string $tabId, bool $tabsEnabled): ?string
     {
-        if (! $channel?->requires_tab) {
+        if (! $tabsEnabled || ! $channel?->requires_tab) {
             return null;
         }
 

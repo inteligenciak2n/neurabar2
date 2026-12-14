@@ -84,5 +84,16 @@
     "List ingredients the customer can ask to leave out.": "List ingredients the customer can ask to leave out.",
     "e.g. tomato, lettuce, ketchup": "e.g. tomato, lettuce, ketchup",
     "Remove ingredient": "Remove ingredient",
-    "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard.": "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard."
+    "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard.": "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard.",
+    "Delivery": "Delivery",
+    "Local customer menu": "Local customer menu",
+    "Active for local customers": "Active for local customers",
+    "Current status: disabled for local customers": "Current status: disabled for local customers",
+    "Available for delivery": "Available for delivery",
+    "Unavailable for delivery": "Unavailable for delivery",
+    "Delivery module": "Delivery module",
+    "This option is for venues that also choose to subscribe to the Delivery module.": "This option is for venues that also choose to subscribe to the Delivery module.",
+    "With Delivery active, you can choose which products are available for delivery and generate your delivery menu QR code.": "With Delivery active, you can choose which products are available for delivery and generate your delivery menu QR code.",
+    "View Delivery module": "View Delivery module",
+    "Close": "Close"
 }

@@ -34,7 +34,6 @@ const showStationPicker = ref(false);
 const pickerMode = ref('open');
 const draftStationIds = ref([]);
 const selectedStationIds = ref([]);
-const hiddenStationIds = ref([]);
 const now = ref(Date.now());
 const isFullscreen = ref(false);
 
@@ -55,11 +54,61 @@ const parseStationQuery = () => {
 
 const isDedicatedDisplay = computed(() => parseStationQuery().display);
 
+const hasCustomStationFilter = ref(false);
+
 watch(() => page.url, () => {
-    selectedStationIds.value = parseStationQuery().stations;
+    const parsed = parseStationQuery();
+
+    if (parsed.display && parsed.stations.length) {
+        selectedStationIds.value = parsed.stations;
+        hasCustomStationFilter.value = true;
+    }
 }, { immediate: true });
 
 const selectableStations = computed(() => props.stations ?? []);
+
+watch(selectableStations, (stations) => {
+    if (hasCustomStationFilter.value) {
+        return;
+    }
+
+    selectedStationIds.value = stations.map((station) => String(station.id));
+}, { immediate: true });
+
+function stationChipLabel(station) {
+    return isWaiterCaller(station) ? __('Waiter') : station.name;
+}
+
+function isStationChipSelected(stationId) {
+    return selectedStationIds.value.includes(String(stationId));
+}
+
+function toggleVisibleStation(stationId) {
+    const key = String(stationId);
+    const selected = selectedStationIds.value.includes(key)
+        ? selectedStationIds.value.filter((id) => id !== key)
+        : [...selectedStationIds.value, key];
+
+    if (!selected.length) {
+        return;
+    }
+
+    hasCustomStationFilter.value = true;
+    selectedStationIds.value = selected;
+
+    if (!isDedicatedDisplay.value) {
+        return;
+    }
+
+    router.get(route('kitchen.kds'), {
+        display: 1,
+        stations: selected.join(','),
+    }, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
 
 const isStationDraftSelected = (stationId) => draftStationIds.value.includes(String(stationId));
 
@@ -105,6 +154,7 @@ function confirmStationPicker() {
         return;
     }
 
+    hasCustomStationFilter.value = true;
     selectedStationIds.value = [...draftStationIds.value];
     router.get(route('kitchen.kds'), {
         display: 1,
@@ -124,10 +174,6 @@ function stationLabel(station) {
     return isWaiterCaller(station) ? __('Waiter caller (text message)') : station.name;
 }
 
-function stationChipLabel(station) {
-    return isWaiterCaller(station) ? __('Waiter') : station.name;
-}
-
 function stationColumnLabel(station) {
     return isWaiterCaller(station) ? __('Waiter calls') : station.name;
 }
@@ -138,26 +184,6 @@ function stationCount(station) {
 
 function getItemsForStation(stationId) {
     return props.openItems?.[stationId] ?? [];
-}
-
-function isStationVisible(station) {
-    return !hiddenStationIds.value.includes(String(station.id));
-}
-
-function toggleStationVisibility(stationId) {
-    const key = String(stationId);
-
-    if (hiddenStationIds.value.includes(key)) {
-        hiddenStationIds.value = hiddenStationIds.value.filter((id) => id !== key);
-
-        return;
-    }
-
-    if (visibleStations.value.length <= 1) {
-        return;
-    }
-
-    hiddenStationIds.value = [...hiddenStationIds.value, key];
 }
 
 const sortedStatuses = computed(() =>
@@ -195,18 +221,64 @@ function urgencyTone(createdAt) {
     return 'red';
 }
 
-function urgencyHeaderClass(createdAt) {
+function cardChromeClass(createdAt, group = null) {
     const tone = urgencyTone(createdAt);
+    const isNew = Boolean(group) && cardStatus(group).tone === 'new';
+
+    if (tone === 'red') {
+        return 'border-red-400 bg-red-50/80';
+    }
+
+    if (isNew) {
+        return 'border-slate-200 bg-white';
+    }
 
     if (tone === 'green') {
-        return 'bg-emerald-500';
+        return 'border-emerald-400 bg-white';
     }
 
-    if (tone === 'amber') {
-        return 'bg-amber-500';
+    return 'border-amber-300 bg-white';
+}
+
+function waitBadgeClass(createdAt, group = null) {
+    const tone = urgencyTone(createdAt);
+    const isNew = Boolean(group) && cardStatus(group).tone === 'new';
+
+    if (tone === 'red') {
+        return 'bg-red-500 text-white';
     }
 
-    return 'bg-red-500';
+    if (isNew) {
+        return 'text-slate-400';
+    }
+
+    if (tone === 'green') {
+        return 'bg-emerald-500 text-white';
+    }
+
+    return 'bg-amber-100 text-amber-800';
+}
+
+function cardHeading(group) {
+    const attendance = group.items[0]?.order?.attendance;
+    const table = attendanceTableLabel(attendance);
+    const tab = attendanceTabLabel(attendance);
+    const number = group.items[0]?.order?.order_number;
+    const parts = [];
+
+    if (table) {
+        parts.push(table);
+    }
+
+    if (tab) {
+        parts.push(`${__('Tab')} ${tab}`);
+    }
+
+    if (number !== null && number !== undefined && String(number).trim() !== '') {
+        parts.push(`#${number}`);
+    }
+
+    return parts.join(' · ');
 }
 
 function attendanceNeedsTabLink(attendance) {
@@ -562,97 +634,93 @@ const allStations = computed(() => {
     const extra = !isDedicatedDisplay.value && unassignedItems.length > 0
         ? [{ id: 'unassigned', name: __('Unassigned') }]
         : [];
-    const list = [...(props.stations ?? []), ...extra];
 
-    if (!isDedicatedDisplay.value) {
-        return list;
-    }
-
-    const allowed = new Set(selectedStationIds.value.map((id) => String(id)));
-
-    return list.filter((station) => allowed.has(String(station.id)));
+    return [...(props.stations ?? []), ...extra];
 });
 
-const visibleStations = computed(() => allStations.value.filter((station) => isStationVisible(station)));
+const displayedStations = computed(() => {
+    const allowed = new Set(selectedStationIds.value.map((id) => String(id)));
+
+    if (!allowed.size) {
+        return allStations.value;
+    }
+
+    return allStations.value.filter((station) => allowed.has(String(station.id)));
+});
+
 </script>
 
 <template>
     <AppLayout :title="__('Kitchen KDS')">
         <template #header>
-            <div class="flex flex-col gap-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex min-w-0 items-center gap-3">
-                        <h1 class="font-heading text-xl font-bold text-ocean-deep dark:text-gray-100 sm:text-2xl">{{ __('Kitchen KDS') }}</h1>
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            {{ __('Live') }}
-                        </span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-xs font-medium text-muted-foreground">{{ __('Show') }}:</span>
-                        <button
-                            v-for="station in selectableStations"
-                            :key="station.id"
-                            type="button"
-                            data-station-chip
-                            class="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
-                            :class="isStationVisible(station)
-                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                                : 'bg-white text-slate-600 ring-1 ring-border dark:bg-gray-800 dark:text-gray-300'"
-                            @click="toggleStationVisibility(station.id)"
-                        >
-                            {{ stationChipLabel(station) }}
-                        </button>
-                        <button
-                            v-if="!isDedicatedDisplay"
-                            type="button"
-                            data-open-separate-screen
-                            class="inline-flex items-center justify-center rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                            @click="openStationPicker('open')"
-                        >
-                            {{ __('Open separate screen') }}
-                        </button>
-                        <button
-                            v-else
-                            type="button"
-                            data-manage-stations
-                            class="inline-flex items-center justify-center rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                            @click="openStationPicker('edit')"
-                        >
-                            {{ __('Add or remove stations') }}
-                        </button>
-                        <button
-                            type="button"
-                            data-fullscreen
-                            class="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ocean-deep hover:bg-muted dark:bg-gray-800 dark:text-gray-100"
-                            @click="toggleFullscreen"
-                        >
-                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m12 0v4.5m0-4.5h-4.5m-12 12v4.5m0-4.5h4.5m12 0v4.5m0-4.5h-4.5" />
-                            </svg>
-                            {{ isFullscreen ? __('Exit full screen') : __('Full screen') }}
-                        </button>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-muted-foreground">
-                    <span class="inline-flex items-center gap-1.5">
+            <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                    <h1 class="font-heading text-lg font-bold text-ocean-deep dark:text-gray-100 sm:text-xl">{{ __('Kitchen KDS') }}</h1>
+                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                        <span class="h-2 w-2 rounded-full bg-emerald-500" />
+                        {{ __('Live') }}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                         <span class="h-2 w-2 rounded-full bg-emerald-500" />
                         {{ __('up to 10 min') }}
                     </span>
-                    <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                         <span class="h-2 w-2 rounded-full bg-amber-400" />
                         {{ __('10 to 20 min') }}
                     </span>
-                    <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                         <span class="h-2 w-2 rounded-full bg-red-500" />
                         {{ __('over 20 min') }}
                     </span>
-                    <span class="inline-flex items-center gap-1.5">
-                        <span class="rounded bg-teal-500 px-1 py-px text-[10px] font-bold text-white">2+</span>
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                        <span class="rounded bg-teal-500 px-1 py-px text-[10px] font-bold text-white">2x</span>
                         {{ __('more than 1 unit') }}
                     </span>
-                    <span class="text-slate-400">·</span>
-                    <span>{{ __('Oldest first') }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        v-for="station in selectableStations"
+                        :key="station.id"
+                        type="button"
+                        data-station-chip
+                        class="inline-flex min-h-9 items-center justify-center rounded-xl px-3 py-1.5 text-sm font-semibold"
+                        :class="isStationChipSelected(station.id)
+                            ? 'bg-slate-900 text-white'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100'"
+                        @click="toggleVisibleStation(station.id)"
+                    >
+                        {{ stationChipLabel(station) }}
+                    </button>
+                    <button
+                        v-if="isDedicatedDisplay"
+                        type="button"
+                        data-manage-stations
+                        class="inline-flex min-h-9 items-center justify-center rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white"
+                        @click="openStationPicker('edit')"
+                    >
+                        {{ __('Add or remove stations') }}
+                    </button>
+                    <button
+                        type="button"
+                        data-fullscreen
+                        class="inline-flex min-h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                        @click="toggleFullscreen"
+                    >
+                        {{ isFullscreen ? __('Exit full screen') : __('Full screen') }}
+                    </button>
+                    <button
+                        v-if="!isDedicatedDisplay"
+                        type="button"
+                        data-open-separate-screen
+                        class="inline-flex min-h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-slate-600 hover:bg-slate-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                        :title="__('Open separate screen')"
+                        @click="openStationPicker('open')"
+                    >
+                        <span class="sr-only">{{ __('Open separate screen') }}</span>
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                        </svg>
+                    </button>
                 </div>
             </div>
         </template>
@@ -682,7 +750,7 @@ const visibleStations = computed(() => allStations.value.filter((station) => isS
             </div>
 
             <AppEmptyState
-                v-if="allStations.length === 0"
+                v-if="displayedStations.length === 0"
                 :title="isDedicatedDisplay ? __('This screen has no stations') : __('No kitchen stations')"
                 :description="isDedicatedDisplay
                     ? __('Choose stations to show on this monitor')
@@ -691,186 +759,162 @@ const visibleStations = computed(() => allStations.value.filter((station) => isS
 
             <div
                 v-else
-                class="grid gap-4"
-                :style="`grid-template-columns: repeat(${visibleStations.length || 1}, minmax(260px, 1fr))`"
+                class="grid gap-5"
+                :style="`grid-template-columns: repeat(${displayedStations.length || 1}, minmax(280px, 1fr))`"
             >
-                <div v-for="station in visibleStations" :key="station.id" class="flex flex-col gap-3">
-                    <div class="sticky top-36 z-10 flex items-center justify-between px-1">
-                        <span class="inline-flex items-center gap-1.5 font-heading text-sm font-semibold text-slate-700 dark:text-gray-100">
+                <div v-for="station in displayedStations" :key="station.id" class="flex flex-col gap-3">
+                    <div class="flex items-center justify-between px-0.5">
+                        <span class="inline-flex items-center gap-1.5 font-heading text-sm font-semibold text-slate-800 dark:text-gray-100">
                             <svg v-if="isWaiterCaller(station)" class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
                             </svg>
                             {{ stationColumnLabel(station) }}
                         </span>
-                        <span class="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white">
+                        <span class="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-slate-900 px-1.5 text-[11px] font-bold text-white">
                             {{ stationCount(station) }}
                         </span>
                     </div>
 
                     <template v-if="isWaiterCaller(station)">
-                        <div
+                        <p
                             v-if="!waiterCallGroups.length"
-                            class="rounded-2xl border-2 border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+                            class="px-1 text-sm text-muted-foreground"
                         >
                             {{ __('No waiter calls') }}
-                        </div>
-
+                        </p>
                         <article
                             v-for="group in waiterCallGroups"
                             :key="group.id"
                             data-kds-card
-                            class="overflow-hidden rounded-2xl bg-white shadow-card dark:bg-gray-800"
+                            class="flex flex-col gap-3 rounded-2xl border-2 bg-white p-4 dark:bg-gray-800"
+                            :class="cardChromeClass(group.createdAt)"
                         >
-                            <div
-                                class="flex items-center justify-between px-4 py-2.5 text-white"
-                                :class="urgencyHeaderClass(group.createdAt)"
-                            >
-                                <p data-kds-table class="font-heading text-sm font-bold">{{ group.table }}</p>
-                                <p class="text-sm font-semibold tabular-nums">{{ formatWait(group.createdAt) }}</p>
+                            <div class="flex items-start justify-between gap-3">
+                                <p data-kds-table class="font-heading text-sm font-semibold text-slate-700 dark:text-gray-100">{{ group.table }}</p>
+                                <span
+                                    class="shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
+                                    :class="waitBadgeClass(group.createdAt)"
+                                >
+                                    {{ formatWait(group.createdAt) }}
+                                </span>
                             </div>
-                            <div class="flex flex-col gap-3 p-4">
-                                <div class="flex flex-wrap gap-2">
-                                    <span
-                                        v-for="request in group.requests"
-                                        :key="request.id"
-                                        class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-gray-700 dark:text-gray-100"
-                                    >
-                                        {{ request.message || __('(no message)') }}
-                                    </span>
-                                </div>
-                                <div class="flex flex-wrap gap-2">
-                                    <button
-                                        v-if="groupHasPending(group)"
-                                        type="button"
-                                        class="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ocean-deep dark:text-gray-100"
-                                        @click="acknowledgeGroup(group)"
-                                    >
-                                        {{ __('Acknowledge') }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-                                        @click="resolveGroup(group)"
-                                    >
-                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                                        </svg>
-                                        {{ __('Resolve') }}
-                                    </button>
-                                </div>
+                            <div class="flex flex-wrap gap-2">
+                                <span
+                                    v-for="request in group.requests"
+                                    :key="request.id"
+                                    class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                                >
+                                    {{ request.message || __('(no message)') }}
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-if="groupHasPending(group)"
+                                    type="button"
+                                    class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 dark:border-gray-600 dark:text-gray-100"
+                                    @click="acknowledgeGroup(group)"
+                                >
+                                    {{ __('Acknowledge') }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                                    @click="resolveGroup(group)"
+                                >
+                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                    </svg>
+                                    {{ __('Resolve') }}
+                                </button>
                             </div>
                         </article>
                     </template>
-
-                    <div
-                        v-else-if="cardsForStation(station.id).length === 0"
-                        class="rounded-2xl border-2 border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-                    >
-                        {{ __('No pending items') }}
-                    </div>
 
                     <article
                         v-for="group in isWaiterCaller(station) ? [] : cardsForStation(station.id)"
                         :key="group.id"
                         data-kds-card
-                        class="overflow-hidden rounded-2xl bg-white shadow-card dark:bg-gray-800"
+                        class="flex flex-col gap-3 rounded-2xl border-2 p-4 dark:bg-gray-800"
+                        :class="cardChromeClass(group.createdAt, group)"
                     >
-                        <div
-                            class="flex items-center justify-between px-4 py-2.5 text-white"
-                            :class="urgencyHeaderClass(group.createdAt)"
-                        >
-                            <p data-kds-table class="font-heading text-sm font-bold">
-                                {{ attendanceTableLabel(group.items[0]?.order?.attendance) }}
+                        <div class="flex items-start justify-between gap-3">
+                            <p data-kds-table class="min-w-0 font-heading text-sm font-medium text-slate-500">
+                                {{ cardHeading(group) }}
                             </p>
-                            <p class="text-sm font-semibold tabular-nums">{{ formatWait(group.createdAt) }}</p>
-                        </div>
-                        <div class="flex flex-col gap-3 p-4">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
-                                    <p
-                                        v-if="attendanceTabLabel(group.items[0]?.order?.attendance)"
-                                        class="text-xs font-medium text-slate-500"
-                                    >
-                                        {{ __('Tab :code · Order #:number', {
-                                            code: attendanceTabLabel(group.items[0].order.attendance),
-                                            number: group.items[0].order?.order_number,
-                                        }) }}
-                                    </p>
-                                    <button
-                                        v-else-if="attendanceNeedsTabLink(group.items[0]?.order?.attendance)"
-                                        type="button"
-                                        data-link-tab
-                                        class="text-xs font-bold text-amber-700 underline"
-                                        @click="openLinkTab(group.items[0])"
-                                    >
-                                        {{ __('Link tab') }}
-                                    </button>
-                                    <p v-else class="text-xs font-medium text-slate-500">
-                                        {{ __('Order #:number', { number: group.items[0].order?.order_number }) }}
-                                    </p>
-                                </div>
-                                <span
-                                    class="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                                    :class="cardStatus(group).tone === 'new'
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-amber-100 text-amber-800'"
-                                >
-                                    {{ cardStatus(group).label }}
-                                </span>
-                            </div>
-
-                            <ul class="space-y-1">
-                                <li
-                                    v-for="item in group.items"
-                                    :key="item.id"
-                                    class="text-sm font-semibold text-ocean-deep dark:text-gray-100"
-                                >
-                                    <span
-                                        v-if="Number(item.quantity) > 1"
-                                        data-qty-highlight
-                                        class="mr-1.5 inline-flex items-center rounded-md bg-teal-500 px-1.5 py-0.5 text-xs font-bold text-white"
-                                    >
-                                        {{ item.quantity }}x
-                                    </span>
-                                    <span v-else class="mr-1 font-medium text-slate-500">{{ item.quantity }}x</span>
-                                    {{ item.product?.name ?? __('Custom request') }}
-                                    <span v-if="item.variation" class="block text-xs font-normal text-muted-foreground">
-                                        {{ item.variation.name }}
-                                    </span>
-                                    <span v-if="item.combo" class="mt-0.5 block text-xs font-medium text-amber-700">
-                                        {{ item.combo.name }}
-                                    </span>
-                                    <ul v-if="item.modifiers?.length" class="mt-0.5 space-y-0.5">
-                                        <li
-                                            v-for="modifier in item.modifiers"
-                                            :key="modifier.id"
-                                            class="text-xs font-normal text-muted-foreground"
-                                        >
-                                            + {{ modifier.modifier_option?.name }}
-                                        </li>
-                                    </ul>
-                                    <span v-if="item.notes" class="block text-xs font-normal italic text-muted-foreground">
-                                        {{ item.notes }}
-                                    </span>
-                                </li>
-                            </ul>
-
-                            <button
-                                v-if="cardNextStatus(group)"
-                                type="button"
-                                class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
-                                :class="cardNextStatus(group).is_final ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'"
-                                @click="advanceGroup(group)"
+                            <span
+                                class="shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
+                                :class="waitBadgeClass(group.createdAt, group)"
                             >
-                                <svg v-if="cardNextStatus(group).is_final" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                                </svg>
-                                <svg v-else class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
-                                    <path d="M8 5.14v13.72L19 12 8 5.14z" />
-                                </svg>
-                                {{ cardNextStatus(group).is_final ? cardNextStatus(group).name : __('Start prep') }}
-                            </button>
+                                {{ formatWait(group.createdAt) }}
+                            </span>
                         </div>
+                        <button
+                            v-if="attendanceNeedsTabLink(group.items[0]?.order?.attendance)"
+                            type="button"
+                            data-link-tab
+                            class="self-start text-xs font-bold text-amber-700 underline"
+                            @click="openLinkTab(group.items[0])"
+                        >
+                            {{ __('Link tab') }}
+                        </button>
+                        <ul class="space-y-1.5">
+                            <li
+                                v-for="item in group.items"
+                                :key="item.id"
+                                class="text-base font-bold text-slate-900 dark:text-gray-100"
+                            >
+                                <span
+                                    v-if="Number(item.quantity) > 1"
+                                    data-qty-highlight
+                                    class="mr-1.5 inline-flex items-center rounded-md bg-teal-500 px-1.5 py-0.5 text-xs font-bold text-white"
+                                >
+                                    {{ item.quantity }}x
+                                </span>
+                                <span v-else class="mr-1.5 font-bold text-slate-900">{{ item.quantity }}x</span>
+                                {{ item.product?.name ?? __('Custom request') }}
+                                <span v-if="item.variation" class="block text-xs font-normal text-muted-foreground">
+                                    {{ item.variation.name }}
+                                </span>
+                                <span v-if="item.combo" class="mt-0.5 block text-xs font-medium text-amber-700">
+                                    {{ item.combo.name }}
+                                </span>
+                                <ul v-if="item.modifiers?.length" class="mt-0.5 space-y-0.5">
+                                    <li
+                                        v-for="modifier in item.modifiers"
+                                        :key="modifier.id"
+                                        class="text-xs font-normal text-muted-foreground"
+                                    >
+                                        + {{ modifier.modifier_option?.name }}
+                                    </li>
+                                </ul>
+                                <span v-if="item.notes" class="block text-xs font-normal italic text-muted-foreground">
+                                    {{ item.notes }}
+                                </span>
+                            </li>
+                        </ul>
+                        <span
+                            class="self-start text-xs"
+                            :class="cardStatus(group).tone === 'new'
+                                ? 'font-medium text-slate-400'
+                                : 'rounded-lg bg-amber-100 px-2 py-0.5 font-semibold text-amber-800'"
+                        >
+                            {{ cardStatus(group).label }}
+                        </span>
+                        <button
+                            v-if="cardNextStatus(group)"
+                            type="button"
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white"
+                            :class="cardNextStatus(group).is_final ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'"
+                            @click="advanceGroup(group)"
+                        >
+                            <svg v-if="cardNextStatus(group).is_final" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                            </svg>
+                            <svg v-else class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M8 5.14v13.72L19 12 8 5.14z" />
+                            </svg>
+                            {{ cardNextStatus(group).is_final ? cardNextStatus(group).name : __('Start prep') }}
+                        </button>
                     </article>
                 </div>
             </div>

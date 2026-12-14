@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 
 class Attendance extends Model
 {
@@ -139,6 +140,63 @@ class Attendance extends Model
         $code = $this->tab?->code ?? $this->code;
 
         return filled($code) ? (string) $code : null;
+    }
+
+    /**
+     * Open attendances that share this table, including this one.
+     *
+     * @return Collection<int, self>
+     */
+    public function openTableAttendances()
+    {
+        if ($this->service_location_id === null) {
+            return static::query()->open()->whereKey($this->id)->get();
+        }
+
+        return static::query()
+            ->open()
+            ->where('venue_id', $this->venue_id)
+            ->where('service_location_id', $this->service_location_id)
+            ->with('tab:id,code')
+            ->get()
+            ->sortBy(fn (self $item): string => (string) ($item->tab?->code ?? $item->code ?? ''), SORT_NATURAL)
+            ->values();
+    }
+
+    /**
+     * Open table attendances plus paid companions while the table is still open.
+     *
+     * @return Collection<int, self>
+     */
+    public function tableAttendancesForBilling()
+    {
+        if ($this->service_location_id === null) {
+            return static::query()->whereKey($this->id)->get();
+        }
+
+        $open = static::query()
+            ->open()
+            ->where('venue_id', $this->venue_id)
+            ->where('service_location_id', $this->service_location_id)
+            ->with(['tab:id,code', 'payment.paymentItems'])
+            ->get();
+
+        $paid = $open->isEmpty()
+            ? static::query()->whereKey($this->id)->with(['tab:id,code', 'payment.paymentItems'])->get()
+            : static::query()
+                ->closed()
+                ->where('venue_id', $this->venue_id)
+                ->where('service_location_id', $this->service_location_id)
+                ->whereHas('payment')
+                ->where('closed_at', '>=', $open->min('created_at'))
+                ->with(['tab:id,code', 'payment.paymentItems'])
+                ->get();
+
+        return $open
+            ->concat($paid)
+            ->unique('id')
+            ->sortBy(fn (self $item): string => (string) ($item->tab?->code ?? $item->code ?? ''), SORT_NATURAL)
+            ->values();
     }
 
     public function scopeNeedingTabLink(Builder $query): Builder

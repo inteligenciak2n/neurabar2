@@ -29,6 +29,7 @@ class Product extends Model
         'price',
         'image_url',
         'active',
+        'available_for_delivery',
         'sort_order',
     ];
 
@@ -39,6 +40,7 @@ class Product extends Model
             'removable_ingredients' => 'array',
             'servings' => 'integer',
             'active' => 'boolean',
+            'available_for_delivery' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

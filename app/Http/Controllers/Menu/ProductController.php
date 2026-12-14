@@ -6,7 +6,9 @@ use App\Actions\Menu\CreateProductAction;
 use App\Actions\Menu\ReorderProductsAction;
 use App\Actions\Menu\StoreProductImageAction;
 use App\Actions\Menu\ToggleProductActiveAction;
+use App\Actions\Menu\ToggleProductDeliveryAction;
 use App\Actions\Menu\UpdateProductAction;
+use App\Enums\ModuleCode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Menu\ReorderProductsRequest;
 use App\Http\Requests\Menu\StoreProductRequest;
@@ -53,6 +55,18 @@ class ProductController extends Controller
         $action->execute($product);
 
         return back()->with('success', 'Product status updated.');
+    }
+
+    public function toggleDelivery(Product $product, ToggleProductDeliveryAction $action): RedirectResponse
+    {
+        $venue = app('tenant');
+
+        abort_if($product->category->menu->venue_id !== $venue->id, 403);
+        abort_unless(in_array(ModuleCode::Delivery->value, $venue->activeModules(), true), 403);
+
+        $action->execute($product);
+
+        return back()->with('success', 'Product delivery status updated.');
     }
 
     public function syncModifierGroups(SyncProductModifierGroupsRequest $request, Product $product): RedirectResponse

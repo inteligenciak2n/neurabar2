@@ -227,6 +227,16 @@ const flattenItems = computed(() => {
 const pendingItems = computed(() => flattenItems.value.filter((item) => !item.served));
 const servedItems = computed(() => flattenItems.value.filter((item) => item.served));
 
+const pendingItemColumns = computed(() => {
+    const items = pendingItems.value;
+    const middle = Math.ceil(items.length / 2);
+
+    return {
+        left: items.slice(0, middle),
+        right: items.slice(middle),
+    };
+});
+
 const quantityOf = (items) => items.reduce((sum, item) => sum + item.quantity, 0);
 const totalOf = (items) => items.reduce((sum, item) => sum + item.total, 0);
 
@@ -591,27 +601,42 @@ onUnmounted(() => {
                 </p>
                 <p class="text-sm font-bold tabular-nums text-red-800">{{ formatMoney(pendingSummary.total) }}</p>
             </div>
-            <div class="grid grid-cols-1 gap-x-8 gap-y-2 md:grid-cols-2">
-                <div
-                    v-for="item in pendingItems"
-                    :key="item.id"
-                    class="flex items-start justify-between gap-3"
+            <div
+                class="grid grid-cols-1 gap-3"
+                :class="pendingItemColumns.right.length ? 'md:grid-cols-2 md:gap-0 md:divide-x md:divide-red-200' : ''"
+            >
+                <template
+                    v-for="(column, columnKey) in [pendingItemColumns.left, pendingItemColumns.right]"
+                    :key="columnKey"
                 >
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold text-ocean-deep">{{ item.quantity }}× {{ item.name }}</p>
-                        <p class="text-xs text-muted-foreground">
-                            <span v-if="item.tabCode" data-item-tab>{{ __('Tab') }} {{ item.tabCode }}</span>
-                            <span v-if="item.tabCode && item.categoryName"> · </span>
-                            <span>{{ item.categoryName }}</span>
-                            <span
-                                v-if="item.orderAt"
-                                data-waiting-time
-                                class="font-semibold tabular-nums text-red-700"
-                            > · {{ formatDurationHm(item.orderAt) }}</span>
-                        </p>
+                <div
+                    v-if="column.length"
+                    data-pending-column
+                    class="space-y-2 md:px-4"
+                    :class="columnKey === 0 ? 'md:pl-0' : 'md:pr-0'"
+                >
+                    <div
+                        v-for="item in column"
+                        :key="item.id"
+                        class="flex items-start justify-between gap-3 rounded-xl border border-red-100 bg-white/80 px-3 py-2"
+                    >
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-ocean-deep">{{ item.quantity }}× {{ item.name }}</p>
+                            <p class="text-xs text-muted-foreground">
+                                <span v-if="item.tabCode" data-item-tab>{{ __('Tab') }} {{ item.tabCode }}</span>
+                                <span v-if="item.tabCode && item.categoryName"> · </span>
+                                <span>{{ item.categoryName }}</span>
+                                <span
+                                    v-if="item.orderAt"
+                                    data-waiting-time
+                                    class="font-semibold tabular-nums text-red-700"
+                                > · {{ formatDurationHm(item.orderAt) }}</span>
+                            </p>
+                        </div>
+                        <p class="shrink-0 text-sm font-bold tabular-nums text-red-700">{{ formatMoney(item.total) }}</p>
                     </div>
-                    <p class="shrink-0 text-sm font-bold tabular-nums text-red-700">{{ formatMoney(item.total) }}</p>
                 </div>
+                </template>
             </div>
         </section>
 
@@ -621,7 +646,7 @@ onUnmounted(() => {
             :description="__('Take the first order for this attendance.')"
         />
 
-        <div v-else class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
             <article
                 v-for="tab in tabGroups"
                 :key="tab.id"

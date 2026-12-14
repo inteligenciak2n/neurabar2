@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Menu;
 use App\Actions\Menu\CreateCategoryAction;
 use App\Actions\Menu\ReorderCategoriesAction;
 use App\Actions\Menu\UpdateCategoryAction;
+use App\Enums\ModuleCode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Menu\ReorderCategoriesRequest;
 use App\Http\Requests\Menu\StoreCategoryRequest;
@@ -38,6 +39,7 @@ class CategoryController extends Controller
         return Inertia::render('Menu/Index', [
             'categories' => $categories,
             'menuId' => $menu->id,
+            'hasDeliveryModule' => in_array(ModuleCode::Delivery->value, $venue->activeModules(), true),
             'products' => Inertia::defer(fn () => Product::query()
                 ->whereHas('category', fn ($q) => $q->where('menu_id', $menu->id))
                 ->with('category:id,name,color', 'kitchenStation:id,name', 'variations', 'modifierGroups:id,name,required,multiple_selection')

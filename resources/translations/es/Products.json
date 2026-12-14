@@ -84,5 +84,16 @@
     "List ingredients the customer can ask to leave out.": "Escribe los ingredientes que el cliente puede pedir que se quiten del pedido.",
     "e.g. tomato, lettuce, ketchup": "ej.: tomate, lechuga, ketchup",
     "Remove ingredient": "Quitar ingrediente",
-    "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard.": "Aún no hay ingredientes para quitar. Añade ítems como hamburguesa, tomate, lechuga, pan, ketchup o mostaza."
+    "No removable ingredients yet. Add items such as burger, tomato, lettuce, bun, ketchup or mustard.": "Aún no hay ingredientes para quitar. Añade ítems como hamburguesa, tomate, lechuga, pan, ketchup o mostaza.",
+    "Delivery": "Delivery",
+    "Local customer menu": "Menú cliente local",
+    "Active for local customers": "Activo para clientes locales",
+    "Current status: disabled for local customers": "Estado actual: desactivado para clientes locales",
+    "Available for delivery": "Disponible para delivery",
+    "Unavailable for delivery": "No disponible para delivery",
+    "Delivery module": "Módulo Delivery",
+    "This option is for venues that also choose to subscribe to the Delivery module.": "Esta opción es para quienes opten por suscribirse también al módulo de delivery.",
+    "With Delivery active, you can choose which products are available for delivery and generate your delivery menu QR code.": "Con el Delivery activo, puedes elegir qué productos están disponibles para entrega y generar el código QR de tu menú de delivery.",
+    "View Delivery module": "Ver módulo Delivery",
+    "Close": "Cerrar"
 }

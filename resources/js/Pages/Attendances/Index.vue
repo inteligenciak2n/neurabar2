@@ -8,11 +8,20 @@ import NumberScrollPicker from '@/Components/NumberScrollPicker.vue';
 import { useForm, Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useNotificationSound } from '@/Composables/useNotificationSound';
+import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 import { groupTabsByPrefix } from '@/Utils/tabRows';
 import { attendanceMatchesLocator } from '@/Utils/attendanceLocator';
 
+const __ = useTranslate();
+const { hasRole } = useCheckRole();
+
 const props = defineProps({
     attendances: Array,
+    tableCredits: {
+        type: Object,
+        default: () => ({}),
+    },
     serviceLocations: Array,
     channels: Array,
     tabs: Array,
@@ -23,6 +32,59 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    usesTabs: {
+        type: Boolean,
+        default: null,
+    },
+    usesTables: {
+        type: Boolean,
+        default: null,
+    },
+    locationLabel: {
+        type: String,
+        default: null,
+    },
+    locationLabelPlural: {
+        type: String,
+        default: null,
+    },
+    isCustomLocationLabel: {
+        type: Boolean,
+        default: false,
+    },
+});
+
+const venueUsesTabs = computed(() => {
+    if (props.usesTabs !== null) return props.usesTabs;
+    return (props.tabs?.length ?? 0) > 0
+        || (props.channels ?? []).some((channel) => Boolean(channel.requires_tab));
+});
+
+const venueUsesTables = computed(() => {
+    if (props.usesTables !== null) return props.usesTables;
+    return (props.serviceLocations?.length ?? 0) > 0
+        || (props.channels ?? []).some((channel) => Boolean(channel.uses_service_location));
+});
+
+const searchButtonLabel = computed(() => {
+    const customPlural = props.isCustomLocationLabel && props.locationLabelPlural
+        ? props.locationLabelPlural.toLowerCase()
+        : null;
+
+    if (venueUsesTabs.value && venueUsesTables.value) {
+        return customPlural
+            ? __('Search orders, tabs and :locations').replace(':locations', customPlural)
+            : __('Search orders, tabs and tables');
+    }
+    if (venueUsesTabs.value) {
+        return __('Search orders and tabs');
+    }
+    if (venueUsesTables.value) {
+        return customPlural
+            ? __('Search orders and :locations').replace(':locations', customPlural)
+            : __('Search orders and tables');
+    }
+    return __('Search orders');
 });
 
 const showForm = ref(false);
@@ -275,9 +337,12 @@ const setPicker = (name, isOpen) => {
     openPicker.value = isOpen ? name : (openPicker.value === name ? null : openPicker.value);
 };
 
+const DELAYED_ORDER_MINUTES = 15;
+const nowTick = ref(Date.now());
+
 const elapsedMinutes = (createdAt) => {
-    const diff = Date.now() - new Date(createdAt).getTime();
-    return Math.floor(diff / 60000);
+    const diff = nowTick.value - new Date(createdAt).getTime();
+    return Math.max(0, Math.floor(diff / 60000));
 };
 
 const ordersTotal = (attendance) => {
@@ -486,10 +551,26 @@ const visibleAttendanceGroups = computed(() => {
             new Date(attendance.created_at) < new Date(current.created_at) ? attendance : current
         ), primaryAttendance);
         const total = group.attendances.reduce((sum, attendance) => sum + Number(ordersTotal(attendance)), 0);
+        const partialPaid = Math.round(
+            (group.attendances.reduce((sum, attendance) => sum + Number(attendance.paid_amount ?? 0), 0)
+                + Number(props.tableCredits?.[group.locationId] ?? 0)) * 100,
+        ) / 100;
+        const remaining = Math.round(Math.max(total - partialPaid, 0) * 100) / 100;
+        const formatDecimal = (value) => Number(value ?? 0).toLocaleString('pt-BR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
 
         const unlinkedAttendances = group.attendances.filter((attendance) => (
             attendanceNeedsTabLink(attendance) && attendanceHasItems(attendance)
         ));
+
+        const pendingOrders = group.attendances.flatMap(
+            (attendance) => (attendance?.orders ?? []).filter(orderIsPending),
+        );
+        const delayedPendingOrdersCount = pendingOrders.filter(orderIsDelayed).length;
+        const onWayPendingOrdersCount = pendingOrders.length - delayedPendingOrdersCount;
+        const pendingOrdersCount = pendingOrders.length;
 
         return {
             ...group,
@@ -498,11 +579,47 @@ const visibleAttendanceGroups = computed(() => {
             openedAt: oldest?.created_at,
             createdBy: oldest?.created_by,
             total: total.toFixed(2),
+            totalFormatted: formatDecimal(total),
+            partialPaid,
+            hasPartialPaid: partialPaid > 0.009,
+            partialPaidFormatted: formatDecimal(partialPaid),
+            remainingTotal: remaining.toFixed(2),
+            remainingFormatted: formatDecimal(remaining),
             unlinkedAttendances,
             hasUnlinkedItems: unlinkedAttendances.length > 0,
+            pendingOrdersCount,
+            delayedPendingOrdersCount,
+            onWayPendingOrdersCount,
         };
     });
 });
+
+const orderIsPending = (order) => {
+    const items = order?.items ?? [];
+    if (!items.length) return false;
+    if (order?.status === 'delivered' || order?.status === 'ready' || order?.delivered_at) {
+        return false;
+    }
+
+    return items.some((item) => !item?.ready_at && !item?.preparation_status?.is_final);
+};
+
+const orderIsDelayed = (order) => {
+    if (!order?.created_at) return false;
+    const mins = (nowTick.value - new Date(order.created_at).getTime()) / 60000;
+    return mins >= DELAYED_ORDER_MINUTES;
+};
+
+const pendingOrdersSearchHref = (group) => {
+    if (group?.tableLabel) {
+        const digits = String(group.tableLabel).match(/\d+/)?.[0] ?? group.tableLabel;
+        return route('attendances.search', { tab: 'order', q: digits });
+    }
+    if (group?.tabCodes?.length) {
+        return route('attendances.search', { tab: 'order', q: group.tabCodes[0] });
+    }
+    return route('attendances.search', { tab: 'order' });
+};
 
 const attendanceNeedsTabLink = (attendance) =>
     !attendance?.tab_id
@@ -618,6 +735,7 @@ const submit = () => {
 
 let kitchenChannel = null;
 let serviceRequestsChannel = null;
+let clockInterval = null;
 
 const { playSound } = useNotificationSound();
 
@@ -632,16 +750,24 @@ const closeForm = () => {
 };
 
 onMounted(() => {
+    clockInterval = setInterval(() => {
+        nowTick.value = Date.now();
+    }, 30000);
+
     if (props.startWithForm) {
         openCreate('order');
     }
 
     if (!props.venueId) return;
 
+    const reloadAttendances = () => {
+        router.reload({ only: ['attendances'] });
+    };
+
     kitchenChannel = window.Echo.private(`venue.${props.venueId}.kitchen`)
-        .listen('.OrderPlaced', () => {
-            router.reload({ only: ['attendances'] });
-        });
+        .listen('.OrderPlaced', reloadAttendances)
+        .listen('.ItemStatusUpdated', reloadAttendances)
+        .listen('.OrderStatusUpdated', reloadAttendances);
 
     serviceRequestsChannel = window.Echo.private(`venue.${props.venueId}.service-requests`)
         .listen('.ServiceRequestCreated', (event) => {
@@ -666,6 +792,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (clockInterval) {
+        clearInterval(clockInterval);
+    }
     if (props.venueId && kitchenChannel) {
         window.Echo.leaveChannel(`venue.${props.venueId}.kitchen`);
     }
@@ -709,7 +838,33 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
-                    <AppButton size="sm" class="shrink-0" variant="ghost" @click="openLocator">{{ __('Locate orders') }}</AppButton>
+                    <AppButton
+                        :href="route('attendances.search')"
+                        data-open-search
+                        variant="primary"
+                        size="md"
+                        class="min-h-11 shrink-0 rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm"
+                    >
+                        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.3-4.3" />
+                        </svg>
+                        <span>{{ searchButtonLabel }}</span>
+                    </AppButton>
+                    <AppButton
+                        v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
+                        :href="route('attendances.correct')"
+                        data-open-correct
+                        variant="secondary"
+                        size="md"
+                        class="min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm"
+                    >
+                        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                        <span>{{ __('Correct attendance') }}</span>
+                    </AppButton>
                 </div>
             </div>
         </template>
@@ -910,8 +1065,22 @@ onUnmounted(() => {
                         <p class="mt-1 text-xs text-muted-foreground">
                             {{ __('Open for') }} {{ elapsedMinutes(group.openedAt) }} {{ __('min') }}
                         </p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">
-                            {{ __('Total:') }} R$ {{ group.total }}
+                        <p class="mt-0.5 text-xs text-muted-foreground" data-board-total>
+                            {{ __('Total:') }}
+                            <template v-if="group.hasPartialPaid">
+                                <span class="line-through text-muted-foreground/80" data-board-total-original>
+                                    R$ {{ group.totalFormatted }}
+                                </span>
+                                <span class="ml-1 font-semibold text-ocean-deep dark:text-gray-100" data-board-total-remaining>
+                                    R$ {{ group.remainingFormatted }}
+                                </span>
+                                <span class="ml-1 font-medium text-emerald-700 dark:text-emerald-400" data-board-total-partial>
+                                    ({{ group.partialPaidFormatted }} {{ __('partial') }})
+                                </span>
+                            </template>
+                            <template v-else>
+                                R$ {{ group.total }}
+                            </template>
                         </p>
                         <p
                             v-if="group.hasUnlinkedItems"
@@ -953,15 +1122,46 @@ onUnmounted(() => {
                             </div>
                         </div>
                     </div>
-                    <div class="flex shrink-0 flex-col items-end gap-1">
-                        <AppBadge :label="__('Open')" color="#22c55e" />
-                        <p
-                            v-if="group.createdBy?.name"
-                            data-initiated-by
-                            class="max-w-[8.5rem] text-right text-[10px] leading-tight text-muted-foreground"
+                    <div class="flex shrink-0 items-start gap-3">
+                        <div
+                            v-if="group.pendingOrdersCount > 0"
+                            data-board-pending-orders
+                            :data-pending-orders-count="group.pendingOrdersCount"
+                            class="flex shrink-0 items-center gap-1.5"
                         >
-                            {{ __('Initiated by:') }} {{ group.createdBy.name }}
-                        </p>
+                            <Link
+                                v-if="group.delayedPendingOrdersCount > 0"
+                                :href="pendingOrdersSearchHref(group)"
+                                data-board-pending-delayed
+                                :data-pending-delayed-count="group.delayedPendingOrdersCount"
+                                :title="group.delayedPendingOrdersCount === 1 ? __('1 delayed order') : __(':count delayed orders').replace(':count', String(group.delayedPendingOrdersCount))"
+                                :aria-label="group.delayedPendingOrdersCount === 1 ? __('1 delayed order') : __(':count delayed orders').replace(':count', String(group.delayedPendingOrdersCount))"
+                                class="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg bg-red-600 px-2.5 text-base font-extrabold tabular-nums text-white shadow-sm transition hover:bg-red-700"
+                            >
+                                {{ group.delayedPendingOrdersCount }}
+                            </Link>
+                            <Link
+                                v-if="group.onWayPendingOrdersCount > 0"
+                                :href="pendingOrdersSearchHref(group)"
+                                data-board-pending-on-way
+                                :data-pending-on-way-count="group.onWayPendingOrdersCount"
+                                :title="group.onWayPendingOrdersCount === 1 ? __('1 order on the way') : __(':count orders on the way').replace(':count', String(group.onWayPendingOrdersCount))"
+                                :aria-label="group.onWayPendingOrdersCount === 1 ? __('1 order on the way') : __(':count orders on the way').replace(':count', String(group.onWayPendingOrdersCount))"
+                                class="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-100 px-2.5 text-base font-extrabold tabular-nums text-red-700 shadow-sm transition hover:bg-red-200 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
+                            >
+                                {{ group.onWayPendingOrdersCount }}
+                            </Link>
+                        </div>
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            <AppBadge :label="__('Open')" color="#22c55e" />
+                            <p
+                                v-if="group.createdBy?.name"
+                                data-initiated-by
+                                class="max-w-[8.5rem] text-right text-[10px] leading-tight text-muted-foreground"
+                            >
+                                {{ __('Initiated by:') }} {{ group.createdBy.name }}
+                            </p>
+                        </div>
                     </div>
                 </div>
 

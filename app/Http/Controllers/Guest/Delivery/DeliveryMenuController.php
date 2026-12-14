@@ -31,7 +31,7 @@ class DeliveryMenuController extends Controller
                     $q->orderBy('sort_order')
                         ->with([
                             'products' => fn ($q) => $q
-                                ->where('active', true)
+                                ->where('available_for_delivery', true)
                                 ->orderBy('sort_order')
                                 ->orderBy('name')
                                 ->with([

@@ -60,9 +60,9 @@ class MenuProductsCategoryTabsTest extends TestCase
         $this->assertStringContainsString('role="switch"', $page);
         $this->assertStringContainsString(':aria-checked="form.active"', $page);
         $this->assertStringContainsString('@click="form.active = !form.active"', $page);
-        $this->assertStringContainsString("__('Current status: :status'", $page);
-        $this->assertStringContainsString("__('on')", $page);
-        $this->assertStringContainsString("__('off')", $page);
+        $this->assertStringContainsString("__('Local customer menu')", $page);
+        $this->assertStringContainsString("__('Active for local customers')", $page);
+        $this->assertStringContainsString("__('Current status: disabled for local customers')", $page);
         $this->assertStringContainsString('mb-3 flex flex-wrap items-center gap-3', $page);
         $this->assertStringContainsString('bg-[#5c9a6c] focus:ring-[#5c9a6c]', $page);
         $this->assertStringContainsString('text-[#4e7d5a] dark:text-[#7aab86]', $page);
@@ -78,8 +78,8 @@ class MenuProductsCategoryTabsTest extends TestCase
         $this->assertNotFalse($page);
         $this->assertStringContainsString(':aria-checked="product.active"', $page);
         $this->assertStringContainsString('@click="toggleActive(product)"', $page);
-        $this->assertStringContainsString("product.active ? __('on') : __('off')", $page);
-        $this->assertStringContainsString('flex flex-col items-center gap-0.5', $page);
+        $this->assertStringContainsString('data-product-local-toggle', $page);
+        $this->assertStringContainsString('flex-col items-center gap-0.5', $page);
         $this->assertStringContainsString('text-[10px] leading-tight', $page);
         $this->assertStringContainsString('font-heading text-sm font-semibold', $page);
         $this->assertStringContainsString('text-muted-foreground line-through dark:text-gray-400', $page);

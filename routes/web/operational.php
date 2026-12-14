@@ -18,14 +18,18 @@ use App\Http\Controllers\Menu\ProductController;
 use App\Http\Controllers\Menu\ProductVariationController;
 use App\Http\Controllers\NoVenueController;
 use App\Http\Controllers\Orders\AttendanceController;
+use App\Http\Controllers\Orders\AttendanceCorrectionController;
+use App\Http\Controllers\Orders\AttendanceSearchController;
 use App\Http\Controllers\Orders\AttendantNeighborhoodController;
 use App\Http\Controllers\Orders\AttendantServiceLocationController;
 use App\Http\Controllers\Orders\OrderController;
+use App\Http\Controllers\Orders\OrderItemController;
 use App\Http\Controllers\Orders\ServiceRequestController;
 use App\Http\Controllers\Orders\VenueCustomerLookupController;
 use App\Http\Controllers\Payment\PaymentController;
 use App\Http\Controllers\Production\DashboardController as ProductionDashboardController;
 use App\Http\Controllers\Settings\AttendanceChannelController;
+use App\Http\Controllers\Settings\DailySummaryController;
 use App\Http\Controllers\Settings\DashboardController;
 use App\Http\Controllers\Settings\KitchenStationController;
 use App\Http\Controllers\Settings\PreparationStatusController;
@@ -76,6 +80,7 @@ Route::middleware([
     'tenant',
 ])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard')->middleware('module:menu');
+    Route::get('/dashboard/daily-summary', [DailySummaryController::class, 'index'])->name('dashboard.daily-summary')->middleware(['module:menu', 'role:owner,general_manager']);
 
     // Menu — edit routes restricted to managers; products page accessible by all
     Route::prefix('menu')->name('menu.')->middleware(['module:menu', 'role:owner,general_manager'])->group(function () {
@@ -94,6 +99,7 @@ Route::middleware([
         Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
         Route::post('/products/{product}/toggle', [ProductController::class, 'toggleActive'])->name('products.toggle');
+        Route::post('/products/{product}/toggle-delivery', [ProductController::class, 'toggleDelivery'])->name('products.toggle-delivery');
         Route::put('/products/{product}/modifier-groups', [ProductController::class, 'syncModifierGroups'])->name('products.modifier-groups.sync');
 
         // Product variations (nested under products)
@@ -121,6 +127,11 @@ Route::middleware([
     // Attendances
     Route::prefix('attendances')->name('attendances.')->middleware('module:menu')->group(function () {
         Route::get('/', [AttendanceController::class, 'index'])->name('index');
+        Route::get('/search', [AttendanceSearchController::class, 'index'])->name('search');
+        Route::put('/search/orders/{order}/deliver', [AttendanceSearchController::class, 'deliverOrder'])->name('search.deliver-order');
+        Route::post('/search/orders/{order}/nudge', [AttendanceSearchController::class, 'nudgeOrder'])->name('search.nudge-order');
+        Route::get('/correct', [AttendanceCorrectionController::class, 'index'])->name('correct')->middleware('role:owner,general_manager,section_manager');
+        Route::post('/correct', [AttendanceCorrectionController::class, 'store'])->name('correct.store')->middleware('role:owner,general_manager,section_manager');
         Route::get('/create', [AttendanceController::class, 'create'])->name('create');
         Route::get('/customers/lookup', [VenueCustomerLookupController::class, 'show'])->name('customers.lookup');
         Route::post('/neighborhoods', [AttendantNeighborhoodController::class, 'store'])->name('neighborhoods.store');
@@ -136,6 +147,8 @@ Route::middleware([
 
     // Order Taker
     Route::get('/orders/take/{attendance}', [OrderController::class, 'create'])->name('orders.take')->middleware('module:menu');
+    Route::put('/orders/items/{item}/ready', [OrderItemController::class, 'markReady'])->name('orders.items.ready')->middleware('module:menu');
+    Route::delete('/orders/items/{item}', [OrderItemController::class, 'destroy'])->name('orders.items.destroy')->middleware(['module:menu', 'role:owner,general_manager,section_manager']);
 
     // Service requests — shared by the Direct Garçom panel and the Attendances panel,
     // deliberately outside module:direct_waiter/module:taker (ServiceRequest is already
@@ -158,6 +171,9 @@ Route::middleware([
     Route::prefix('delivery')->name('delivery.')->middleware('module:delivery')->group(function () {
         Route::get('/', [DeliveryDashboardController::class, 'index'])->name('index');
         Route::put('/settings', [DeliveryDashboardController::class, 'updateSettings'])->name('settings.update');
+        Route::get('/qr/png', [DeliveryDashboardController::class, 'qrPng'])->name('qr-png');
+        Route::get('/qr/svg', [DeliveryDashboardController::class, 'qrSvg'])->name('qr-svg');
+        Route::get('/qr/pdf', [DeliveryDashboardController::class, 'qrPdf'])->name('qr-pdf');
         Route::post('/fee-zones', [DeliveryFeeZoneController::class, 'store'])->name('fee-zones.store');
         Route::put('/fee-zones/{feeZone}', [DeliveryFeeZoneController::class, 'update'])->name('fee-zones.update');
         Route::delete('/fee-zones/{feeZone}', [DeliveryFeeZoneController::class, 'destroy'])->name('fee-zones.destroy');

@@ -59,7 +59,11 @@ class PlaceDeliveryOrderAction
 
         $this->assertAcceptedPaymentMethods($settings, $validated['methods']);
 
-        $resolvedItems = $this->resolveOrderItemsAction->execute($venue, $validated['items']);
+        $resolvedItems = $this->resolveOrderItemsAction->execute(
+            $venue,
+            $validated['items'],
+            fn ($q) => $q->where('available_for_delivery', true),
+        );
 
         $this->assertMethodsMatchTotal($resolvedItems, $settings, $deliveryFee, $validated['methods']);
 

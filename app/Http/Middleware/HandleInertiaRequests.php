@@ -98,6 +98,7 @@ class HandleInertiaRequests extends Middleware
                 },
             ],
             'venue_switched' => fn () => $request->session()->pull('venue_switched', false),
+            'placed_order_number' => fn () => $request->session()->get('placed_order_number'),
             'language' => TranslationService::getLanguagesDefinitions($request),
             'assets' => asset('storage/assets'),
         ];

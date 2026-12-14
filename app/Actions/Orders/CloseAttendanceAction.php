@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 
 class CloseAttendanceAction
 {
-    public function execute(Attendance $attendance): Attendance
+    public function execute(Attendance $attendance, bool $requirePayment = true): Attendance
     {
         if ($attendance->status !== AttendanceStatus::Open) {
             throw ValidationException::withMessages([
@@ -16,13 +16,15 @@ class CloseAttendanceAction
             ]);
         }
 
-        if (! $attendance->payment()->exists()) {
+        if ($requirePayment && ! $attendance->payment()->exists()) {
             throw ValidationException::withMessages([
                 'payment' => 'A payment must be registered before closing the attendance.',
             ]);
         }
 
-        $this->assertTableHasNoUnlinkedItems($attendance);
+        if ($requirePayment) {
+            $this->assertTableHasNoUnlinkedItems($attendance);
+        }
 
         $attendance->update([
             'status' => AttendanceStatus::Closed,

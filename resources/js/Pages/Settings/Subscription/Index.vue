@@ -2,7 +2,7 @@
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import SettingsSectionHeader from '@/Components/SettingsSectionHeader.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
 import { useCurrency } from '@/Composables/useCurrency';
 import AppConfirmModal from '@/Components/AppConfirmModal.vue';
@@ -53,8 +53,37 @@ const formatDate = (value) => {
     }).format(new Date(year, month - 1, day));
 };
 
+const highlightedModuleKey = ref(null);
+
+const scrollToRequestedModule = async () => {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    const requestedModule = new URLSearchParams(window.location.search).get('module');
+    if (! requestedModule || ! props.venues?.length) {
+        return;
+    }
+
+    const currentVenueId = page.props.defs?.venue?.id;
+    const targetVenue = props.venues.find((v) => String(v.id) === String(currentVenueId)) ?? props.venues[0];
+
+    if (! targetVenue) {
+        return;
+    }
+
+    highlightedModuleKey.value = `${targetVenue.id}:${requestedModule}`;
+    await nextTick();
+
+    const targetEl = document.getElementById(`module-card-${targetVenue.id}-${requestedModule}`);
+    if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+};
+
 onMounted(async () => {
     await refreshTranslations(['Index']);
+    await scrollToRequestedModule();
 });
 
 const confirmingCancellation = ref(false);
@@ -647,51 +676,58 @@ const statusLabel = (status) => ({
                             </template>
                         </div>
                         <div class="flex max-w-5xl flex-col gap-2">
-                            <SubscriptionModuleCard
+                            <div
                                 v-for="(module, moduleIndex) in availableModules"
+                                :id="`module-card-${venue.id}-${module.code}`"
                                 :key="`${venue.id}-${module.code}`"
-                                :module="module"
-                                :venue-name="venue.name"
-                                :enabled="hasModule(venue, module.code)"
-                                :disabled="blocked || pendingModuleKey !== null"
-                                :loading="isModuleLoading(venue, module.code)"
-                                :description="moduleDescription(module)"
-                                :price-label="modulePriceLabel(module)"
-                                :status-title="__('Current status label')"
-                                :status-value="hasModule(venue, module.code) ? __('Status on') : __('Status off')"
-                                :click-to-add-line1="moduleClickToAddLine1()"
-                                :click-to-add-line2="moduleClickToAddLine2()"
-                                :click-to-add-price-line="moduleClickToAddPriceLine(module)"
-                                :sequence="moduleIndex + 1"
-                                :learn-more-label="__('Click here and learn more')"
-                                :learn-more-title="__('Learn more about this module')"
-                                :monthly-value-title="__('Monthly value')"
-                                :customer-access-title="moduleLearnMoreCustomerAccessTitle(module)"
-                                :order-flow-title="moduleLearnMoreOrderFlowTitle(module)"
-                                :advantage-title="moduleLearnMoreAdvantageTitle(module)"
-                                :monthly-value="moduleLearnMoreMonthlyValue(module)"
-                                :customer-access="moduleLearnMoreCustomerAccess(module)"
-                                :order-flow="moduleLearnMoreOrderFlow(module)"
-                                :advantage="moduleLearnMoreAdvantage(module)"
-                                :close-label="__('Close')"
-                                :activate-label="__('Click here to activate this module')"
-                                :savings-title="moduleLearnMoreSavingsTitle(module)"
-                                :savings-kind="moduleLearnMoreSavingsKind(module)"
-                                :savings-description="moduleLearnMoreSavingsDescription(module)"
-                                :average-order-label="__('Average order value')"
-                                :monthly-orders-label="__('Orders per month')"
-                                :marketplace-fee-label="__('Marketplace fee percent')"
-                                :savings-estimate-label="moduleLearnMoreSavingsEstimateLabel(module)"
-                                :savings-disclaimer="moduleLearnMoreSavingsDisclaimer(module)"
-                                :kitchen-trip-time-label="moduleLearnMoreKitchenTripTimeLabel(module)"
-                                :kitchen-trip-count-label="moduleLearnMoreKitchenTripCountLabel(module)"
-                                :initial-work-days="moduleLearnMoreInitialWorkDays(module)"
-                                :freelancer-value-label="__('Freelancer daily rate')"
-                                :waiter-count-label="__('Waiter count')"
-                                :work-days-label="__('Work days')"
-                                :seconds-label="__('Seconds')"
-                                @toggle="requestToggle(venue, module)"
-                            />
+                                :data-module-card="module.code"
+                                class="scroll-mt-24 rounded-lg transition-all"
+                                :class="highlightedModuleKey === `${venue.id}:${module.code}` ? 'ring-4 ring-warm-gold ring-offset-2' : ''"
+                            >
+                                <SubscriptionModuleCard
+                                    :module="module"
+                                    :venue-name="venue.name"
+                                    :enabled="hasModule(venue, module.code)"
+                                    :disabled="blocked || pendingModuleKey !== null"
+                                    :loading="isModuleLoading(venue, module.code)"
+                                    :description="moduleDescription(module)"
+                                    :price-label="modulePriceLabel(module)"
+                                    :status-title="__('Current status label')"
+                                    :status-value="hasModule(venue, module.code) ? __('Status on') : __('Status off')"
+                                    :click-to-add-line1="moduleClickToAddLine1()"
+                                    :click-to-add-line2="moduleClickToAddLine2()"
+                                    :click-to-add-price-line="moduleClickToAddPriceLine(module)"
+                                    :sequence="moduleIndex + 1"
+                                    :learn-more-label="__('Click here and learn more')"
+                                    :learn-more-title="__('Learn more about this module')"
+                                    :monthly-value-title="__('Monthly value')"
+                                    :customer-access-title="moduleLearnMoreCustomerAccessTitle(module)"
+                                    :order-flow-title="moduleLearnMoreOrderFlowTitle(module)"
+                                    :advantage-title="moduleLearnMoreAdvantageTitle(module)"
+                                    :monthly-value="moduleLearnMoreMonthlyValue(module)"
+                                    :customer-access="moduleLearnMoreCustomerAccess(module)"
+                                    :order-flow="moduleLearnMoreOrderFlow(module)"
+                                    :advantage="moduleLearnMoreAdvantage(module)"
+                                    :close-label="__('Close')"
+                                    :activate-label="__('Click here to activate this module')"
+                                    :savings-title="moduleLearnMoreSavingsTitle(module)"
+                                    :savings-kind="moduleLearnMoreSavingsKind(module)"
+                                    :savings-description="moduleLearnMoreSavingsDescription(module)"
+                                    :average-order-label="__('Average order value')"
+                                    :monthly-orders-label="__('Orders per month')"
+                                    :marketplace-fee-label="__('Marketplace fee percent')"
+                                    :savings-estimate-label="moduleLearnMoreSavingsEstimateLabel(module)"
+                                    :savings-disclaimer="moduleLearnMoreSavingsDisclaimer(module)"
+                                    :kitchen-trip-time-label="moduleLearnMoreKitchenTripTimeLabel(module)"
+                                    :kitchen-trip-count-label="moduleLearnMoreKitchenTripCountLabel(module)"
+                                    :initial-work-days="moduleLearnMoreInitialWorkDays(module)"
+                                    :freelancer-value-label="__('Freelancer daily rate')"
+                                    :waiter-count-label="__('Waiter count')"
+                                    :work-days-label="__('Work days')"
+                                    :seconds-label="__('Seconds')"
+                                    @toggle="requestToggle(venue, module)"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>

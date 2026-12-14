@@ -3,13 +3,18 @@
 namespace App\Actions\Orders;
 
 use App\Enums\AttendanceStatus;
+use App\Events\Orders\OrderPlaced;
 use App\Http\Requests\Orders\StoreAttendantOrderRequest;
 use App\Models\Orders\Attendance;
 use App\Models\Orders\Order;
 use App\Models\Orders\VenueCustomer;
 use App\Models\Settings\AttendanceChannel;
+use App\Models\Settings\VenueSettings;
 use App\Models\Tenant\Venue;
+use App\Support\OperationalConnection;
 use App\Support\PhoneDigits;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class TakeAttendantOrderAction
@@ -22,54 +27,181 @@ class TakeAttendantOrderAction
 
     public function execute(Venue $venue, StoreAttendantOrderRequest $request): Order
     {
-        $attendance = $this->resolveAttendance($venue, $request);
-        $this->syncDeliveryAddress($venue, $attendance, $request);
-
-        return $this->placeOrder->execute($attendance, $request);
+        return $this->executeBatch($venue, $request)->last();
     }
 
-    private function resolveAttendance(Venue $venue, StoreAttendantOrderRequest $request): Attendance
+    /**
+     * @return Collection<int, Order>
+     */
+    public function executeBatch(Venue $venue, StoreAttendantOrderRequest $request): Collection
     {
-        $attendanceId = $request->validated('attendance_id');
+        $entries = $this->normalizeEntries($request);
+        $channel = AttendanceChannel::query()->findOrFail($request->validated('attendance_channel_id'));
+        $requiresTab = VenueSettings::tabsEnabledForVenue($venue->id) && (bool) $channel->requires_tab;
+        $catalogCache = $this->placeOrder->buildCatalogCache($entries);
 
-        if ($attendanceId) {
-            $existing = Attendance::query()->open()->whereKey($attendanceId)->first();
+        $orders = DB::connection(OperationalConnection::current())->transaction(
+            function () use ($venue, $request, $entries, $channel, $requiresTab, $catalogCache): Collection {
+                $attendanceIds = collect($entries)
+                    ->pluck('attendance_id')
+                    ->filter()
+                    ->unique()
+                    ->values();
 
-            if ($existing) {
+                $tabIds = collect($entries)
+                    ->pluck('tab_id')
+                    ->filter()
+                    ->unique()
+                    ->values();
+
+                $openById = $attendanceIds->isNotEmpty()
+                    ? Attendance::query()->open()->whereIn('id', $attendanceIds)->get()->keyBy('id')
+                    : collect();
+
+                $openByTab = ($requiresTab && $tabIds->isNotEmpty())
+                    ? Attendance::query()->open()->whereIn('tab_id', $tabIds)->get()->keyBy('tab_id')
+                    : collect();
+
+                $resolvedCustomer = null;
+                $createdOrders = collect();
+
+                foreach ($entries as $entry) {
+                    $attendance = $this->resolveAttendanceForEntry(
+                        venue: $venue,
+                        channel: $channel,
+                        requiresTab: $requiresTab,
+                        request: $request,
+                        attendanceId: $entry['attendance_id'],
+                        tabId: $entry['tab_id'],
+                        openById: $openById,
+                        openByTab: $openByTab,
+                        resolvedCustomer: $resolvedCustomer,
+                    );
+
+                    $this->syncDeliveryAddress($venue, $attendance, $channel, $request);
+
+                    $order = $this->placeOrder->createOrder(
+                        attendance: $attendance,
+                        items: $entry['items'],
+                        combos: $entry['combos'],
+                        createdBy: $request->user()?->id,
+                        dispatchEvent: false,
+                        catalogCache: $catalogCache,
+                        withinTransaction: true,
+                    );
+
+                    $order->setRelation('attendance', $attendance);
+                    $createdOrders->push($order);
+                }
+
+                return $createdOrders;
+            },
+        );
+
+        foreach ($orders as $order) {
+            event(new OrderPlaced($order->loadMissing('attendance')));
+        }
+
+        return $orders;
+    }
+
+    /**
+     * @return array<int, array{
+     *     attendance_id: string|null,
+     *     tab_id: string|null,
+     *     items: array<int, array<string, mixed>>,
+     *     combos: array<int, array<string, mixed>>
+     * }>
+     */
+    private function normalizeEntries(StoreAttendantOrderRequest $request): array
+    {
+        if (! $request->isBatch()) {
+            return [[
+                'attendance_id' => $request->validated('attendance_id'),
+                'tab_id' => $request->validated('tab_id'),
+                'items' => $request->validated('items') ?? [],
+                'combos' => $request->validated('combos') ?? [],
+            ]];
+        }
+
+        return collect($request->validated('orders') ?? [])
+            ->map(fn (array $entry): array => [
+                'attendance_id' => $entry['attendance_id'] ?? null,
+                'tab_id' => $entry['tab_id'] ?? null,
+                'items' => $entry['items'] ?? [],
+                'combos' => $entry['combos'] ?? [],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Collection<string, Attendance>  $openById
+     * @param  Collection<string, Attendance>  $openByTab
+     * @param  array{0: VenueCustomer|null, 1: string|null}|null  $resolvedCustomer
+     */
+    private function resolveAttendanceForEntry(
+        Venue $venue,
+        AttendanceChannel $channel,
+        bool $requiresTab,
+        StoreAttendantOrderRequest $request,
+        ?string $attendanceId,
+        ?string $tabId,
+        Collection $openById,
+        Collection $openByTab,
+        ?array &$resolvedCustomer,
+    ): Attendance {
+        if ($attendanceId && $openById->has($attendanceId)) {
+            $existing = $openById->get($attendanceId);
+
+            if (! $requiresTab || ! $tabId || (string) $existing->tab_id === (string) $tabId) {
                 return $existing;
             }
         }
 
-        $channel = AttendanceChannel::query()->findOrFail($request->validated('attendance_channel_id'));
-        $tabId = $request->validated('tab_id');
+        $serviceLocationId = $request->validated('service_location_id');
 
-        if ($channel->requires_tab) {
+        if ($requiresTab) {
             if (! $tabId) {
                 throw ValidationException::withMessages([
                     'tab_id' => 'A tab is required for this channel.',
                 ]);
             }
 
-            $openOnTab = Attendance::query()->open()->where('tab_id', $tabId)->first();
+            if ($openByTab->has($tabId)) {
+                $openOnTab = $openByTab->get($tabId);
 
-            if ($openOnTab) {
+                if ($openOnTab->service_location_id === null && $serviceLocationId && $channel->uses_service_location) {
+                    $openOnTab->update(['service_location_id' => $serviceLocationId]);
+                }
+
                 return $openOnTab;
             }
         }
 
-        [$customer, $identifier] = $this->resolveCustomerPayload($venue, $channel, $request);
+        if ($resolvedCustomer === null) {
+            $resolvedCustomer = $this->resolveCustomerPayload($venue, $channel, $request);
+        }
 
-        return Attendance::query()->create([
+        [$customer, $identifier] = $resolvedCustomer;
+
+        $attendance = Attendance::query()->create([
             'venue_id' => $venue->id,
             'attendance_channel_id' => $channel->id,
-            'tab_id' => $channel->requires_tab ? $tabId : null,
+            'tab_id' => $requiresTab ? $tabId : null,
             'customer_identifier' => $identifier,
             'venue_customer_id' => $customer?->id,
-            'service_location_id' => $request->validated('service_location_id'),
+            'service_location_id' => $serviceLocationId,
             'party_size' => $request->validated('party_size') ?? 1,
             'status' => AttendanceStatus::Open,
             'created_by' => $request->user()->id,
         ]);
+
+        if ($requiresTab && $tabId) {
+            $openByTab->put($tabId, $attendance);
+        }
+
+        return $attendance;
     }
 
     /**
@@ -108,15 +240,12 @@ class TakeAttendantOrderAction
         return [$customer, $name];
     }
 
-    private function syncDeliveryAddress(Venue $venue, Attendance $attendance, StoreAttendantOrderRequest $request): void
-    {
-        $channel = $attendance->attendanceChannel
-            ?? AttendanceChannel::query()->find($attendance->attendance_channel_id);
-
-        if (! $channel) {
-            return;
-        }
-
+    private function syncDeliveryAddress(
+        Venue $venue,
+        Attendance $attendance,
+        AttendanceChannel $channel,
+        StoreAttendantOrderRequest $request,
+    ): void {
         $payload = $request->validated('delivery_address') ?? [];
         $this->assertDeliveryAddress($channel, is_array($payload) ? $payload : []);
 

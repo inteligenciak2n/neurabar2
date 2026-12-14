@@ -12,6 +12,7 @@ use App\Models\Orders\Order;
 use App\Models\Orders\OrderItem;
 use App\Models\Orders\VenueCustomer;
 use App\Models\Orders\VenueCustomerAddress;
+use App\Models\Payment\Payment;
 use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\DeliveryFeeZone;
 use App\Models\Settings\PreparationStatus;
@@ -594,7 +595,7 @@ class AttendanceTest extends TestCase
                     'unit_price' => 12.50,
                 ],
             ],
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHas('placed_order_number', 1);
 
         $attendance = Attendance::withoutGlobalScopes()
             ->where('venue_id', $venue->id)
@@ -1284,5 +1285,303 @@ class AttendanceTest extends TestCase
             'venue_id' => $venue->id,
             'name' => 'Delivery 1',
         ]);
+    }
+
+    public function test_take_order_submits_multiple_tabs_on_the_same_table_in_a_single_atomic_request(): void
+    {
+        Event::fake([OrderPlaced::class]);
+
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Attendant, $venue);
+
+        $channel = AttendanceChannel::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas',
+            'requires_tab' => true,
+            'uses_service_location' => true,
+            'active' => true,
+        ]);
+        $location = ServiceLocation::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas 10',
+            'default_attendance_channel_id' => $channel->id,
+        ]);
+        $tabNine = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '9']);
+        $tabTwelve = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '12']);
+
+        $menu = Menu::factory()->create(['venue_id' => $venue->id]);
+        $category = Category::factory()->create(['menu_id' => $menu->id]);
+        $beer = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Cerveja Long Neck',
+            'price' => 12.00,
+            'active' => true,
+        ]);
+        $burger = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'X-Bacon',
+            'price' => 27.90,
+            'active' => true,
+        ]);
+
+        $this->post(route('attendances.take-order'), [
+            'attendance_channel_id' => $channel->id,
+            'service_location_id' => $location->id,
+            'orders' => [
+                [
+                    'tab_id' => $tabNine->id,
+                    'items' => [
+                        ['product_id' => $beer->id, 'quantity' => 2],
+                    ],
+                    'combos' => [],
+                ],
+                [
+                    'tab_id' => $tabTwelve->id,
+                    'items' => [
+                        ['product_id' => $burger->id, 'quantity' => 1],
+                    ],
+                    'combos' => [],
+                ],
+            ],
+        ])->assertRedirect()->assertSessionHas('placed_order_number', 1);
+
+        $attendances = Attendance::withoutGlobalScopes()
+            ->where('venue_id', $venue->id)
+            ->where('service_location_id', $location->id)
+            ->with('orders.items')
+            ->get()
+            ->keyBy('tab_id');
+
+        $this->assertCount(2, $attendances);
+        $this->assertTrue($attendances->has($tabNine->id));
+        $this->assertTrue($attendances->has($tabTwelve->id));
+        $this->assertSame($beer->id, $attendances->get($tabNine->id)->orders->first()->items->first()->product_id);
+        $this->assertSame(2, $attendances->get($tabNine->id)->orders->first()->items->first()->quantity);
+        $this->assertSame($burger->id, $attendances->get($tabTwelve->id)->orders->first()->items->first()->product_id);
+        $this->assertSame(1, $attendances->get($tabTwelve->id)->orders->first()->items->first()->quantity);
+        Event::assertDispatchedTimes(OrderPlaced::class, 2);
+    }
+
+    public function test_take_order_batch_rolls_back_all_tabs_when_one_entry_fails(): void
+    {
+        Event::fake([OrderPlaced::class]);
+
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Attendant, $venue);
+
+        $channel = AttendanceChannel::factory()->create([
+            'venue_id' => $venue->id,
+            'requires_tab' => true,
+            'uses_service_location' => true,
+            'active' => true,
+        ]);
+        $location = ServiceLocation::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas 10',
+            'default_attendance_channel_id' => $channel->id,
+        ]);
+        $tabNine = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '9']);
+        $menu = Menu::factory()->create(['venue_id' => $venue->id]);
+        $category = Category::factory()->create(['menu_id' => $menu->id]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'price' => 15.00,
+            'active' => true,
+        ]);
+
+        $this->post(route('attendances.take-order'), [
+            'attendance_channel_id' => $channel->id,
+            'service_location_id' => $location->id,
+            'orders' => [
+                [
+                    'tab_id' => $tabNine->id,
+                    'items' => [
+                        ['product_id' => $product->id, 'quantity' => 1],
+                    ],
+                ],
+                [
+                    'tab_id' => null,
+                    'items' => [
+                        ['product_id' => $product->id, 'quantity' => 1],
+                    ],
+                ],
+            ],
+        ])->assertSessionHasErrors('tab_id');
+
+        $this->assertSame(0, Attendance::withoutGlobalScopes()->where('venue_id', $venue->id)->count());
+        $this->assertSame(0, Order::withoutGlobalScopes()->count());
+        Event::assertNotDispatched(OrderPlaced::class);
+    }
+
+    public function test_take_order_batch_does_not_reuse_attendance_id_across_different_tabs(): void
+    {
+        Event::fake([OrderPlaced::class]);
+
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Attendant, $venue);
+
+        $channel = AttendanceChannel::factory()->create([
+            'venue_id' => $venue->id,
+            'requires_tab' => true,
+            'uses_service_location' => true,
+            'active' => true,
+        ]);
+        $location = ServiceLocation::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas 10',
+            'default_attendance_channel_id' => $channel->id,
+        ]);
+        $tabNine = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '9']);
+        $tabTwelve = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '12']);
+        $existingNine = Attendance::factory()->open()->create([
+            'venue_id' => $venue->id,
+            'attendance_channel_id' => $channel->id,
+            'service_location_id' => $location->id,
+            'tab_id' => $tabNine->id,
+        ]);
+        $menu = Menu::factory()->create(['venue_id' => $venue->id]);
+        $category = Category::factory()->create(['menu_id' => $menu->id]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'price' => 10.00,
+            'active' => true,
+        ]);
+
+        $this->post(route('attendances.take-order'), [
+            'attendance_channel_id' => $channel->id,
+            'service_location_id' => $location->id,
+            'orders' => [
+                [
+                    'attendance_id' => $existingNine->id,
+                    'tab_id' => $tabNine->id,
+                    'items' => [
+                        ['product_id' => $product->id, 'quantity' => 1],
+                    ],
+                ],
+                [
+                    'attendance_id' => $existingNine->id,
+                    'tab_id' => $tabTwelve->id,
+                    'items' => [
+                        ['product_id' => $product->id, 'quantity' => 2],
+                    ],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $attendances = Attendance::withoutGlobalScopes()
+            ->where('venue_id', $venue->id)
+            ->where('service_location_id', $location->id)
+            ->with('orders.items')
+            ->get()
+            ->keyBy('tab_id');
+
+        $this->assertCount(2, $attendances);
+        $this->assertSame($existingNine->id, $attendances->get($tabNine->id)->id);
+        $this->assertSame(1, $attendances->get($tabNine->id)->orders->first()->items->first()->quantity);
+        $this->assertNotSame($existingNine->id, $attendances->get($tabTwelve->id)->id);
+        $this->assertSame(2, $attendances->get($tabTwelve->id)->orders->first()->items->first()->quantity);
+    }
+
+    public function test_take_order_partial_inertia_redirect_returns_placed_order_number_and_all_attendances(): void
+    {
+        Event::fake([OrderPlaced::class]);
+
+        $venue = Venue::factory()->create();
+        $this->loginAs(UserRole::Attendant, $venue);
+
+        $channel = AttendanceChannel::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas',
+            'requires_tab' => true,
+            'uses_service_location' => true,
+            'active' => true,
+        ]);
+        $location = ServiceLocation::factory()->create([
+            'venue_id' => $venue->id,
+            'name' => 'Mesas 10',
+            'default_attendance_channel_id' => $channel->id,
+        ]);
+        $tabNine = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '9']);
+        $tabTwelve = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '12']);
+        $menu = Menu::factory()->create(['venue_id' => $venue->id]);
+        $category = Category::factory()->create(['menu_id' => $menu->id]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'price' => 14.00,
+            'active' => true,
+        ]);
+
+        $version = hash_file('xxh128', public_path('build/manifest.json'));
+        $partialHeaders = [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => $version,
+            'X-Inertia-Partial-Component' => 'Menu/PreviewAttendant',
+            'X-Inertia-Partial-Data' => 'attendances,placed_order_number',
+        ];
+
+        $this->from(route('attendances.create'))
+            ->withHeaders($partialHeaders)
+            ->post(route('attendances.take-order'), [
+                'attendance_channel_id' => $channel->id,
+                'service_location_id' => $location->id,
+                'orders' => [
+                    [
+                        'tab_id' => $tabNine->id,
+                        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+                    ],
+                    [
+                        'tab_id' => $tabTwelve->id,
+                        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('attendances.create'));
+
+        $this->withHeaders($partialHeaders)
+            ->get(route('attendances.create'))
+            ->assertOk()
+            ->assertJsonPath('component', 'Menu/PreviewAttendant')
+            ->assertJsonPath('props.placed_order_number', 1)
+            ->assertJsonCount(2, 'props.attendances')
+            ->assertJsonMissingPath('props.categories');
+    }
+
+    public function test_open_attendances_board_includes_partial_payment_amount(): void
+    {
+        $venue = Venue::factory()->create();
+        $user = $this->loginAs(UserRole::Owner, $venue);
+
+        $location = ServiceLocation::factory()->create(['venue_id' => $venue->id, 'name' => 'Mesas 41']);
+        $tab = Tab::factory()->create(['venue_id' => $venue->id, 'code' => '5']);
+        $attendance = Attendance::factory()->open()->create([
+            'venue_id' => $venue->id,
+            'service_location_id' => $location->id,
+            'tab_id' => $tab->id,
+            'party_size' => 1,
+        ]);
+
+        $payment = Payment::create([
+            'attendance_id' => $attendance->id,
+            'items_total' => 131.60,
+            'cover_charge_total' => 0,
+            'service_fee_total' => 0,
+            'delivery_fee_total' => 0,
+            'grand_total' => 131.60,
+            'party_size' => 1,
+            'apply_cover' => false,
+            'apply_service_fee' => false,
+            'created_by' => $user->id,
+        ]);
+        $payment->paymentItems()->create([
+            'method' => 'pix',
+            'amount' => 20.00,
+        ]);
+
+        $this->get(route('attendances.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Attendances/Index')
+                ->where('attendances.0.paid_amount', 20)
+            );
     }
 }

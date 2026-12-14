@@ -51,6 +51,7 @@ class StoreProductRequest extends FormRequest
             'servings' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
             'active' => ['boolean'],
+            'available_for_delivery' => ['sometimes', 'boolean'],
         ];
     }
 }

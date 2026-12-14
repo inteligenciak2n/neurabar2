@@ -4,6 +4,7 @@ import GuestLayout from '@/Layouts/GuestLayout.vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
+import AppConfirmModal from '@/Components/AppConfirmModal.vue';
 import ProductDetailDrawer from '@/Components/Guest/ProductDetailDrawer.vue';
 import GuestMenuCatalog from '@/Components/Guest/GuestMenuCatalog.vue';
 import NumberScrollPicker from '@/Components/NumberScrollPicker.vue';
@@ -11,10 +12,11 @@ import DeliveryAddressFields from '@/Components/Orders/DeliveryAddressFields.vue
 import { mergeGuestCartItem } from '@/Utils/guestCart';
 import { emptyDeliveryAddress, zipDigits } from '@/Utils/deliveryAddress';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { toast } from 'vue-sonner';
 import { useTranslate } from '@/Composables/useTranslate';
+import { useCheckRole } from '@/Composables/useCheckRole';
 
 defineOptions({ name: 'PreviewAttendant' });
 
@@ -57,6 +59,8 @@ const props = defineProps({
 });
 
 const __ = useTranslate();
+const { hasRole } = useCheckRole();
+const inertiaPage = usePage();
 
 const mainTab = ref('order');
 const liveStartMode = ref(props.startMode || 'order');
@@ -75,6 +79,12 @@ const suggestedLocationId = ref('');
 const selectionByChannel = ref({});
 const openPicker = ref(null);
 const tabPickerMode = ref(null);
+const tabPickerQuery = ref('');
+const showAllFreeTabs = ref(false);
+const FREE_TABS_PREVIEW_LIMIT = 10;
+const locationPickerQuery = ref('');
+const showAllFreeLocations = ref(false);
+const FREE_LOCATIONS_PREVIEW_LIMIT = 10;
 const movingLineName = ref('');
 const movingCartKey = ref('');
 const movingCartIndex = ref(null);
@@ -91,9 +101,13 @@ const STATUS_WITHOUT_ORDERS_HEADER_ID = '__status-without-orders__';
 const selectedProduct = ref(null);
 const showProductDrawer = ref(false);
 const orderSuccessVisible = ref(false);
+const sendingOrder = ref(false);
 const orderSuccessName = ref('');
 const orderSuccessTable = ref('');
 const orderSuccessTab = ref('');
+const orderSuccessNumber = ref('');
+const orderSuccessItems = ref([]);
+const orderSuccessTotal = ref(0);
 const cartsByContext = ref({});
 const tabLocationByTabId = ref({});
 const editingCartIndex = ref(null);
@@ -508,6 +522,115 @@ const groupedTabPickerItems = computed(() => {
     ];
 });
 
+const openAttendanceTabIds = computed(() => {
+    const ids = new Set();
+
+    (props.attendances ?? []).forEach((attendance) => {
+        const tabId = attendance.tab_id ?? attendance.tab?.id;
+
+        if (tabId) {
+            ids.add(String(tabId));
+        }
+    });
+
+    return ids;
+});
+
+const categorizedTabPickerGroups = computed(() => {
+    const locationId = selectedLocationId.value;
+    const activeTabId = String(selectedTabId.value ?? '');
+    const openIds = openAttendanceTabIds.value;
+    const currentTable = [];
+    const free = [];
+    const otherTables = [];
+
+    (props.tabs ?? []).forEach((tab) => {
+        const idStr = String(tab.id);
+        const label = String(tab.code ?? '');
+        const registeredId = registeredLocationId(tab.id);
+        const isCurrentTable = idStr === activeTabId
+            || Boolean(locationId && registeredId && String(registeredId) === String(locationId));
+
+        if (isCurrentTable) {
+            currentTable.push({ id: tab.id, label });
+
+            return;
+        }
+
+        if (registeredId || openIds.has(idStr)) {
+            otherTables.push({
+                id: tab.id,
+                label,
+                locationLabel: registeredId ? (locationNameById(registeredId) || __('another table')) : '',
+            });
+
+            return;
+        }
+
+        free.push({ id: tab.id, label });
+    });
+
+    return { currentTable, free, otherTables };
+});
+
+const matchesTabPickerQuery = (tab) => {
+    const needle = tabPickerQuery.value.trim().toLowerCase();
+
+    if (!needle) {
+        return true;
+    }
+
+    return tab.label.toLowerCase().includes(needle)
+        || String(tab.locationLabel ?? '').toLowerCase().includes(needle);
+};
+
+const filteredCurrentTableTabs = computed(() =>
+    categorizedTabPickerGroups.value.currentTable.filter(matchesTabPickerQuery),
+);
+
+const filteredFreeTabs = computed(() =>
+    categorizedTabPickerGroups.value.free.filter(matchesTabPickerQuery),
+);
+
+const visibleFreeTabs = computed(() => {
+    if (tabPickerQuery.value.trim() || showAllFreeTabs.value) {
+        return filteredFreeTabs.value;
+    }
+
+    return filteredFreeTabs.value.slice(0, FREE_TABS_PREVIEW_LIMIT);
+});
+
+const filteredOtherTableTabs = computed(() =>
+    categorizedTabPickerGroups.value.otherTables.filter(matchesTabPickerQuery),
+);
+
+const nextFreeTab = computed(() => categorizedTabPickerGroups.value.free[0] ?? null);
+
+const hasTabPickerMatches = computed(() =>
+    filteredCurrentTableTabs.value.length > 0
+    || filteredFreeTabs.value.length > 0
+    || filteredOtherTableTabs.value.length > 0,
+);
+
+const submitTabPickerSearch = () => {
+    const needle = tabPickerQuery.value.trim().toLowerCase();
+
+    if (!needle) {
+        return;
+    }
+
+    const candidates = [
+        ...filteredCurrentTableTabs.value,
+        ...filteredFreeTabs.value,
+        ...filteredOtherTableTabs.value,
+    ];
+    const match = candidates.find((tab) => tab.label.toLowerCase() === needle) ?? candidates[0];
+
+    if (match) {
+        chooseTab(match.id);
+    }
+};
+
 const tabsOnCurrentLocation = computed(() => {
     const locationId = selectedLocationId.value;
 
@@ -583,6 +706,139 @@ const locationPickerItems = computed(() =>
     })),
 );
 
+const locationShortLabel = (location) => {
+    const suffix = locationNumericSuffix(location);
+
+    return suffix !== null ? String(suffix) : locationPickerLabel(location);
+};
+
+const pickerTileTextClass = (label) => {
+    const length = String(label ?? '').trim().length;
+
+    if (length <= 3) {
+        return 'text-base';
+    }
+
+    if (length <= 5) {
+        return 'text-sm';
+    }
+
+    if (length <= 7) {
+        return 'text-xs';
+    }
+
+    if (length <= 9) {
+        return 'text-[10px] tracking-tight';
+    }
+
+    return 'text-[9px] tracking-tighter';
+};
+
+const categorizedLocationPickerGroups = computed(() => {
+    const openByLocation = new Map();
+
+    (props.attendances ?? []).forEach((attendance) => {
+        const locId = attendance.service_location_id
+            ?? attendance.service_location?.id
+            ?? attendance.serviceLocation?.id;
+
+        if (!locId) {
+            return;
+        }
+
+        const key = String(locId);
+        const entry = openByLocation.get(key) ?? { total: 0, tabbed: 0 };
+        entry.total += 1;
+
+        if (attendance.tab_id || attendance.tab?.id || attendance.code) {
+            entry.tabbed += 1;
+        }
+
+        openByLocation.set(key, entry);
+    });
+
+    const free = [];
+    const occupied = [];
+
+    channelLocations.value.forEach((location) => {
+        const key = String(location.id);
+        const stats = openByLocation.get(key);
+        const item = {
+            id: location.id,
+            label: locationPickerLabel(location),
+            rawName: String(location.name ?? ''),
+            shortLabel: locationShortLabel(location),
+        };
+
+        if (stats && stats.total > 0) {
+            occupied.push({
+                ...item,
+                openCount: stats.total,
+                tabCount: stats.tabbed,
+                statusLabel: stats.tabbed > 0
+                    ? __(':count cmd', { count: stats.tabbed })
+                    : __('bill'),
+            });
+        } else {
+            free.push(item);
+        }
+    });
+
+    return { free, occupied };
+});
+
+const matchesLocationPickerQuery = (location) => {
+    const needle = locationPickerQuery.value.trim().toLowerCase();
+
+    if (!needle) {
+        return true;
+    }
+
+    return location.shortLabel.toLowerCase().includes(needle)
+        || location.label.toLowerCase().includes(needle)
+        || location.rawName.toLowerCase().includes(needle);
+};
+
+const filteredFreeLocations = computed(() =>
+    categorizedLocationPickerGroups.value.free.filter(matchesLocationPickerQuery),
+);
+
+const visibleFreeLocations = computed(() => {
+    if (locationPickerQuery.value.trim() || showAllFreeLocations.value) {
+        return filteredFreeLocations.value;
+    }
+
+    return filteredFreeLocations.value.slice(0, FREE_LOCATIONS_PREVIEW_LIMIT);
+});
+
+const filteredOccupiedLocations = computed(() =>
+    categorizedLocationPickerGroups.value.occupied.filter(matchesLocationPickerQuery),
+);
+
+const hasLocationPickerMatches = computed(() =>
+    filteredFreeLocations.value.length > 0 || filteredOccupiedLocations.value.length > 0,
+);
+
+const submitLocationPickerSearch = () => {
+    const needle = locationPickerQuery.value.trim().toLowerCase();
+
+    if (!needle) {
+        return;
+    }
+
+    const candidates = [
+        ...filteredFreeLocations.value,
+        ...filteredOccupiedLocations.value,
+    ];
+    const match = candidates.find(
+        (loc) => loc.shortLabel.toLowerCase() === needle || loc.label.toLowerCase() === needle,
+    ) ?? candidates[0];
+
+    if (match) {
+        chooseLocation(match.id);
+    }
+};
+
 const tabNumericSuffix = (tab) => {
     const match = String(tab?.code ?? '').match(/(\d+)$/);
 
@@ -628,7 +884,7 @@ const tabSummaryVisible = computed(() =>
 );
 
 const locationSummaryVisible = computed(() =>
-    Boolean(needsLocation.value && selectedLocationId.value && openPicker.value !== 'location'),
+    Boolean(needsLocation.value && selectedLocationId.value),
 );
 
 const showOrderPanel = computed(() => orderSummaryLines.value.length > 0);
@@ -709,11 +965,14 @@ const payloadFromCart = (cart) => {
 
 const sendOrderPayloadFor = (group) => {
     const { items, combos } = payloadFromCart(cartForGroup(group));
+    const tabId = group?.tabId || selectedTabId.value || null;
+    const matchesCurrentAttendance = Boolean(props.attendance?.id)
+        && (!needsTab.value || String(tabId ?? '') === String(props.attendance?.tab_id ?? ''));
 
     return {
-        attendance_id: props.attendance?.id ?? null,
+        attendance_id: matchesCurrentAttendance ? props.attendance.id : null,
         attendance_channel_id: selectedChannelId.value,
-        tab_id: group?.tabId || selectedTabId.value || null,
+        tab_id: tabId,
         service_location_id: selectedLocationId.value || null,
         customer_identifier: customerName.value.trim() || null,
         customer_name: customerName.value.trim() || null,
@@ -734,9 +993,82 @@ const sendOrderPayloads = () => pendingOrderGroups.value
     .map((group) => ({ group, payload: sendOrderPayloadFor(group) }))
     .filter(({ payload }) => payload.items.length || payload.combos.length);
 
-const clearCartForGroup = (group) => {
+const sendOrderBatchPayload = (queued) => {
+    if (queued.length === 1) {
+        return queued[0].payload;
+    }
+
+    const first = queued[0].payload;
+
+    return {
+        attendance_channel_id: first.attendance_channel_id,
+        service_location_id: first.service_location_id,
+        customer_identifier: first.customer_identifier,
+        customer_name: first.customer_name,
+        customer_phone: first.customer_phone,
+        delivery_address: first.delivery_address,
+        orders: queued.map(({ payload }) => ({
+            attendance_id: payload.attendance_id,
+            tab_id: payload.tab_id,
+            items: payload.items,
+            combos: payload.combos,
+        })),
+    };
+};
+
+const successItemLabel = (item) => {
+    const name = String(item?.product_name ?? '').trim() || __('Item');
+    const variation = String(item?.variation_name ?? '').trim();
+
+    return variation ? `${name} (${variation})` : name;
+};
+
+const tabLabelForQueued = (group, payload) => {
+    if (group?.tabLabel) {
+        return group.tabLabel;
+    }
+
+    const tabId = payload?.tab_id || group?.tabId || selectedTabId.value;
+
+    return tabPickerItems.value.find((item) => String(item.id) === String(tabId))?.label
+        || selectedTabLabel.value
+        || '';
+};
+
+const snapshotQueuedOrder = (queued) => {
+    const lines = [];
+    const tabLabels = [];
+
+    queued.forEach(({ group, payload }) => {
+        const tabLabel = tabLabelForQueued(group, payload);
+
+        if (tabLabel && !tabLabels.includes(tabLabel)) {
+            tabLabels.push(tabLabel);
+        }
+
+        cartForGroup(group).forEach((item) => {
+            const quantity = Number(item.quantity) || 0;
+            const unit = Number(item.unit_price) || 0;
+
+            lines.push({
+                name: successItemLabel(item),
+                quantity,
+                total: unit * quantity,
+                tabLabel,
+            });
+        });
+    });
+
+    return { lines, tabLabels };
+};
+
+const formatOrderMoney = (value) =>
+    `R$ ${Number(value ?? 0).toFixed(2).replace('.', ',')}`;
+
+const clearCartForGroup = (group, locationOverride = null) => {
+    const locationId = locationOverride ?? selectedLocationId.value;
     const tabId = group?.tabId || selectedTabId.value;
-    const key = cartKeyFor(selectedLocationId.value, tabId);
+    const key = cartKeyFor(locationId, tabId);
     const list = cartsByContext.value[key];
 
     if (Array.isArray(list)) {
@@ -748,13 +1080,66 @@ const clearCartForGroup = (group) => {
     }
 };
 
+const pendingOrderSuccessKey = computed(() =>
+    `attendant-pending-order-success:${props.venue?.id ?? 'preview'}`,
+);
+
+const savePendingOrderSuccess = (payload) => {
+    if (props.preview) {
+        return;
+    }
+
+    try {
+        sessionStorage.setItem(pendingOrderSuccessKey.value, JSON.stringify(payload));
+    } catch {
+        // Ignore storage quota or privacy mode restrictions.
+    }
+};
+
+const clearPendingOrderSuccess = () => {
+    try {
+        sessionStorage.removeItem(pendingOrderSuccessKey.value);
+    } catch {
+        // Ignore storage errors.
+    }
+};
+
+const consumePendingOrderSuccess = () => {
+    try {
+        const raw = sessionStorage.getItem(pendingOrderSuccessKey.value);
+        sessionStorage.removeItem(pendingOrderSuccessKey.value);
+
+        if (!raw) {
+            return null;
+        }
+
+        const parsed = JSON.parse(raw);
+
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+        return null;
+    }
+};
+
+const showOrderSuccessModal = (payload, orderNumber) => {
+    orderSuccessName.value = payload?.name ?? '';
+    orderSuccessTable.value = payload?.table ?? '';
+    orderSuccessTab.value = payload?.tab ?? '';
+    orderSuccessItems.value = Array.isArray(payload?.lines) ? payload.lines : [];
+    orderSuccessTotal.value = Number(payload?.total ?? 0);
+    orderSuccessNumber.value = orderNumber != null && orderNumber !== ''
+        ? String(orderNumber).padStart(2, '0')
+        : '';
+    orderSuccessVisible.value = true;
+};
+
 const showOrderError = (errors) => {
     const message = Object.values(errors ?? {})[0];
     toast.error(Array.isArray(message) ? message[0] : (message || __('Could not send the order.')));
 };
 
 const sendOrder = () => {
-    if (!orderSummaryLines.value.length) {
+    if (sendingOrder.value || !orderSummaryLines.value.length) {
         return;
     }
 
@@ -770,7 +1155,7 @@ const sendOrder = () => {
         return;
     }
 
-    if (needsTab.value && queued.every(({ payload }) => !payload.tab_id)) {
+    if (needsTab.value && queued.some(({ payload }) => !payload.tab_id)) {
         toast.error(__('Choose a tab number'));
         openTabPicker('switch');
 
@@ -815,37 +1200,39 @@ const sendOrder = () => {
 
     const placedForName = customerName.value.trim();
     const tableLabel = selectedLocationLabel.value || '';
-    const sentTabLabels = [];
-
-    const postNext = (index) => {
-        if (index >= queued.length) {
-            persistSelectionMemory();
-            orderSuccessName.value = placedForName;
-            orderSuccessTable.value = tableLabel;
-            orderSuccessTab.value = sentTabLabels.join(', ') || selectedTabLabel.value || '';
-            orderSuccessVisible.value = true;
-
-            return;
-        }
-
-        const { group, payload } = queued[index];
-
-        router.post(route('attendances.take-order'), payload, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                if (group.tabLabel) {
-                    sentTabLabels.push(group.tabLabel);
-                }
-                clearCartForGroup(group);
-                persistSelectionMemory();
-                postNext(index + 1);
-            },
-            onError: showOrderError,
-        });
+    const snapshot = snapshotQueuedOrder(queued);
+    const requestPayload = sendOrderBatchPayload(queued);
+    const successPayload = {
+        name: placedForName,
+        table: tableLabel,
+        tab: snapshot.tabLabels.join(', ') || selectedTabLabel.value || '',
+        lines: snapshot.lines,
+        total: snapshot.lines.reduce((sum, line) => sum + line.total, 0),
+        locationId: selectedLocationId.value || '',
+        tabIds: queued.map(({ group, payload }) => payload.tab_id || group?.tabId || selectedTabId.value || ''),
     };
 
-    postNext(0);
+    savePendingOrderSuccess(successPayload);
+    sendingOrder.value = true;
+
+    router.post(route('attendances.take-order'), requestPayload, {
+        preserveScroll: true,
+        preserveState: true,
+        only: ['attendances', 'placed_order_number'],
+        onSuccess: (page) => {
+            clearPendingOrderSuccess();
+            queued.forEach(({ group }) => clearCartForGroup(group));
+            persistSelectionMemory();
+            showOrderSuccessModal(successPayload, page?.props?.placed_order_number);
+        },
+        onError: (errors) => {
+            clearPendingOrderSuccess();
+            showOrderError(errors);
+        },
+        onFinish: () => {
+            sendingOrder.value = false;
+        },
+    });
 };
 
 const successHighlight = (value) => {
@@ -857,12 +1244,53 @@ const successHighlight = (value) => {
 
 const orderSuccessTableHighlight = computed(() => successHighlight(orderSuccessTable.value));
 const orderSuccessTabHighlight = computed(() => successHighlight(orderSuccessTab.value));
+const orderSuccessTabGroups = computed(() => {
+    const groups = [];
+    const byTab = new Map();
+
+    orderSuccessItems.value.forEach((line) => {
+        const key = String(line.tabLabel ?? '').trim();
+
+        if (!byTab.has(key)) {
+            const group = {
+                tabLabel: key,
+                tabHighlight: successHighlight(key),
+                lines: [],
+                total: 0,
+            };
+            byTab.set(key, group);
+            groups.push(group);
+        }
+
+        const group = byTab.get(key);
+        group.lines.push(line);
+        group.total += Number(line.total) || 0;
+    });
+
+    return groups;
+});
+const orderSuccessHasMultipleTabs = computed(() =>
+    orderSuccessTabGroups.value.filter((group) => group.tabLabel).length > 1,
+);
+const orderSuccessSubtitle = computed(() => {
+    if (orderSuccessNumber.value) {
+        return __('Order #:number · placed successfully', { number: orderSuccessNumber.value });
+    }
+
+    return __('placed successfully');
+});
+const SUCCESS_TAB_BADGE_CLASSES = [
+    'bg-violet-100 text-violet-700',
+    'bg-amber-100 text-amber-800',
+    'bg-sky-100 text-sky-700',
+    'bg-rose-100 text-rose-700',
+];
+const successTabBadgeClass = (index) =>
+    SUCCESS_TAB_BADGE_CLASSES[index % SUCCESS_TAB_BADGE_CLASSES.length];
 
 const closeOrderSuccess = () => {
-    orderSuccessVisible.value = false;
-    orderSuccessName.value = '';
-    orderSuccessTable.value = '';
-    orderSuccessTab.value = '';
+    resetWorkingContext();
+    nextTick(() => promptOrderContext());
 };
 
 const clearDraftCarts = () => {
@@ -884,6 +1312,9 @@ const resetWorkingContext = () => {
     orderSuccessName.value = '';
     orderSuccessTable.value = '';
     orderSuccessTab.value = '';
+    orderSuccessNumber.value = '';
+    orderSuccessItems.value = [];
+    orderSuccessTotal.value = 0;
     clearDraftCarts();
 
     if (selectedChannelId.value) {
@@ -1124,6 +1555,8 @@ const closeTabPicker = () => {
     }
 
     tabPickerMode.value = null;
+    tabPickerQuery.value = '';
+    showAllFreeTabs.value = false;
     movingLineName.value = '';
     movingCartKey.value = '';
     movingCartIndex.value = null;
@@ -1132,6 +1565,8 @@ const closeTabPicker = () => {
 const openTabPicker = (mode) => {
     mainTab.value = 'order';
     tabPickerMode.value = mode;
+    tabPickerQuery.value = '';
+    showAllFreeTabs.value = false;
     movingLineName.value = '';
     setPicker('tab', true);
 };
@@ -1336,7 +1771,33 @@ onMounted(() => {
         ...storedTabLocations,
     };
 
+    const restoreFlashedOrderSuccess = () => {
+        if (props.preview) {
+            return;
+        }
+
+        const flashedOrderNumber = inertiaPage.props?.placed_order_number;
+
+        if (flashedOrderNumber == null || flashedOrderNumber === '') {
+            return;
+        }
+
+        const pendingSuccess = consumePendingOrderSuccess();
+
+        if (pendingSuccess) {
+            (pendingSuccess.tabIds ?? []).forEach((tabId) => {
+                clearCartForGroup({ tabId }, pendingSuccess.locationId);
+            });
+            persistSelectionMemory();
+            showOrderSuccessModal(pendingSuccess, flashedOrderNumber);
+        } else {
+            showOrderSuccessModal({}, flashedOrderNumber);
+        }
+    };
+
     if (applyAttendanceContext(props.attendance)) {
+        restoreFlashedOrderSuccess();
+
         return;
     }
 
@@ -1346,6 +1807,7 @@ onMounted(() => {
 
     if (props.startMode && props.startMode !== 'order') {
         applyStartMode(props.startMode);
+        restoreFlashedOrderSuccess();
 
         return;
     }
@@ -1357,6 +1819,8 @@ onMounted(() => {
             selectChannel(channel.id);
         }
     }
+
+    restoreFlashedOrderSuccess();
 });
 
 onUnmounted(() => {
@@ -1483,6 +1947,8 @@ const chooseTab = (tabId) => {
 
 const chooseLocation = (locationId) => {
     selectedLocationId.value = locationId || '';
+    locationPickerQuery.value = '';
+    showAllFreeLocations.value = false;
     openPicker.value = null;
     persistSelectionMemory();
 
@@ -1494,8 +1960,15 @@ const chooseLocation = (locationId) => {
 const setPicker = (name, isOpen) => {
     openPicker.value = isOpen ? name : (openPicker.value === name ? null : openPicker.value);
 
+    if (name === 'location') {
+        locationPickerQuery.value = '';
+        showAllFreeLocations.value = false;
+    }
+
     if (!isOpen && name === 'tab') {
         tabPickerMode.value = null;
+        tabPickerQuery.value = '';
+        showAllFreeTabs.value = false;
         movingLineName.value = '';
         movingCartKey.value = '';
         movingCartIndex.value = null;
@@ -1659,15 +2132,31 @@ const attendanceItems = (attendance) =>
 
 const attendanceHasItems = (attendance) => attendanceItems(attendance).length > 0;
 
+const attendanceChannelId = (attendance) =>
+    attendance?.attendance_channel_id ?? attendance?.attendance_channel?.id ?? '';
+
+const attendanceBelongsToSelectedChannel = (attendance) =>
+    String(attendanceChannelId(attendance)) === String(selectedChannelId.value);
+
+const channelAttendances = computed(() =>
+    (props.attendances ?? []).filter(attendanceBelongsToSelectedChannel),
+);
+
 const attendancesForTab = (tabId) =>
-    (props.attendances ?? []).filter((attendance) =>
+    channelAttendances.value.filter((attendance) =>
         String(attendance.tab_id ?? attendance.tab?.id) === String(tabId),
     );
 
 const attendancesForLocation = (locationId) =>
-    (props.attendances ?? []).filter((attendance) =>
+    channelAttendances.value.filter((attendance) =>
         String(attendance.service_location_id ?? attendance.service_location?.id) === String(locationId),
     );
+
+const attendanceIdentifierLabel = (attendance) => {
+    const customer = attendanceCustomer(attendance);
+
+    return String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+};
 
 const statusTabOptions = computed(() =>
     (props.tabs ?? []).map((tab) => ({
@@ -1689,9 +2178,8 @@ const statusIdentifierOptions = computed(() => {
     const seen = new Set();
     const options = [];
 
-    (props.attendances ?? []).forEach((attendance) => {
-        const customer = attendanceCustomer(attendance);
-        const label = String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+    channelAttendances.value.forEach((attendance) => {
+        const label = attendanceIdentifierLabel(attendance);
         const key = label.toLowerCase();
 
         if (!label || seen.has(key)) {
@@ -1757,6 +2245,7 @@ const statusLocationPickerItems = computed(() => {
         ...items,
     ];
 });
+
 const statusIdentifierPickerItems = computed(() => groupStatusPickerItems(statusIdentifierOptions.value));
 
 const locateStatusLocationForTab = (tabId) => {
@@ -1836,12 +2325,11 @@ const visibleStatusAttendances = computed(() => {
     }
 
     if (statusLookupBy.value === 'identifier' && statusIdentifierId.value) {
-        return (props.attendances ?? []).filter((attendance) => {
-            const customer = attendanceCustomer(attendance);
-            const label = String(customer?.name ?? attendance.customer_identifier ?? '').trim();
+        const selected = String(statusIdentifierId.value).trim().toLowerCase();
 
-            return label === String(statusIdentifierId.value);
-        });
+        return channelAttendances.value.filter((attendance) =>
+            attendanceIdentifierLabel(attendance).toLowerCase() === selected,
+        );
     }
 
     return [];
@@ -1914,6 +2402,54 @@ const undeliveredItems = (attendance) => attendanceItems(attendance).filter((ite
 const deliveredItems = (attendance) => attendanceItems(attendance).filter((item) => itemIsDelivered(item));
 
 const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
+
+const actingItemId = ref('');
+const itemToDelete = ref(null);
+
+const reloadStatusAttendances = () => {
+    router.reload({
+        only: ['attendances'],
+        preserveScroll: true,
+        onFinish: () => {
+            actingItemId.value = '';
+        },
+    });
+};
+
+const markItemReady = (item) => {
+    if (!item?.id || itemIsDelivered(item)) {
+        return;
+    }
+
+    actingItemId.value = item.id;
+    router.put(route('orders.items.ready', item.id), {}, {
+        preserveScroll: true,
+        onSuccess: reloadStatusAttendances,
+        onError: () => { actingItemId.value = ''; },
+        onFinish: () => { actingItemId.value = ''; },
+    });
+};
+
+const confirmDeleteItem = (item) => {
+    itemToDelete.value = item;
+};
+
+const deleteConfirmedItem = () => {
+    const item = itemToDelete.value;
+    itemToDelete.value = null;
+
+    if (!item?.id) {
+        return;
+    }
+
+    actingItemId.value = item.id;
+    router.delete(route('orders.items.destroy', item.id), {
+        preserveScroll: true,
+        onSuccess: reloadStatusAttendances,
+        onError: () => { actingItemId.value = ''; },
+        onFinish: () => { actingItemId.value = ''; },
+    });
+};
 </script>
 
 <template>
@@ -2130,15 +2666,37 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                         v-for="item in undeliveredItems(card.attendance)"
                                         :key="item.id"
                                         class="flex items-center justify-between gap-2 py-1.5"
+                                        data-status-item
                                     >
                                         <p class="min-w-0 truncate text-sm font-medium text-ocean-deep">
                                             {{ item.quantity }}× {{ itemName(item) }}
                                         </p>
-                                        <AppBadge
-                                            v-if="item.preparation_status"
-                                            :label="item.preparation_status.name"
-                                            :color="item.preparation_status.color"
-                                        />
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <AppBadge
+                                                v-if="item.preparation_status"
+                                                :label="item.preparation_status.name"
+                                                :color="item.preparation_status.color"
+                                            />
+                                            <button
+                                                type="button"
+                                                data-mark-ready
+                                                class="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="markItemReady(item)"
+                                            >
+                                                {{ __('Ready') }}
+                                            </button>
+                                            <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
+                                                type="button"
+                                                data-delete-item
+                                                class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="confirmDeleteItem(item)"
+                                            >
+                                                {{ __('Delete') }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </section>
@@ -2149,15 +2707,28 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                         v-for="item in deliveredItems(card.attendance)"
                                         :key="item.id"
                                         class="flex items-center justify-between gap-2 py-1.5"
+                                        data-status-item
                                     >
                                         <p class="min-w-0 truncate text-sm text-muted-foreground line-through">
                                             {{ item.quantity }}× {{ itemName(item) }}
                                         </p>
-                                        <AppBadge
-                                            v-if="item.preparation_status"
-                                            :label="item.preparation_status.name"
-                                            :color="item.preparation_status.color"
-                                        />
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <AppBadge
+                                                v-if="item.preparation_status"
+                                                :label="item.preparation_status.name"
+                                                :color="item.preparation_status.color"
+                                            />
+                                            <button
+                                                v-if="hasRole(['owner', 'general_manager', 'section_manager'])"
+                                                type="button"
+                                                data-delete-item
+                                                class="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                                                :disabled="actingItemId === item.id"
+                                                @click="confirmDeleteItem(item)"
+                                            >
+                                                {{ __('Delete') }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </section>
@@ -2322,10 +2893,10 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                         type="button"
                                         data-send-order
                                         class="min-h-9 flex-1 rounded-md bg-primary px-3 text-sm font-semibold text-white touch-manipulation disabled:opacity-40"
-                                        :disabled="!orderSummaryLines.length"
+                                        :disabled="!orderSummaryLines.length || sendingOrder"
                                         @click="sendOrder"
                                     >
-                                        {{ __('Send order') }}
+                                        {{ sendingOrder ? __('Sending...') : __('Send order') }}
                                     </button>
                                     <button
                                         type="button"
@@ -2352,22 +2923,7 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                         </template>
                         <template v-else>
                         <div v-if="needsLocation || missingRequiredLocation" class="min-w-0" data-location-field>
-                            <button
-                                v-if="locationSummaryVisible"
-                                type="button"
-                                data-location-summary
-                                class="flex min-h-10 w-full flex-col items-start gap-0.5 touch-manipulation text-left"
-                                @click="openContextPicker('location')"
-                            >
-                                <span class="text-[10px] font-normal leading-none text-muted-foreground">{{ __('Consumption location') }}</span>
-                                <span
-                                    data-location-value
-                                    class="text-xl font-bold leading-none tracking-tight"
-                                    :style="selectedChannelColor ? { color: selectedChannelColor } : {}"
-                                    :class="selectedChannelColor ? '' : 'text-ocean-deep'"
-                                >{{ selectedLocationLabel }}</span>
-                            </button>
-                            <template v-else-if="missingRequiredLocation && isOrderMode">
+                            <template v-if="missingRequiredLocation && isOrderMode">
                                 <label class="mb-1 block text-[10px] font-medium text-ocean-deep">
                                     {{ __('Consumption location') }} <span class="text-destructive">*</span>
                                 </label>
@@ -2393,71 +2949,60 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                     />
                                 </div>
                             </template>
-                            <template v-else-if="isOrderMode">
-                                <label class="mb-1 block text-[10px] font-medium text-ocean-deep">
-                                    {{ __('Consumption location') }} <span class="text-destructive">*</span>
-                                </label>
-                                <p v-if="pendingLocationConfirmation" class="mb-1 text-[11px] text-muted-foreground">
-                                    {{ __('Tap the table number to confirm. The order is not locked.') }}
-                                </p>
-                                <NumberScrollPicker
-                                    compact
-                                    :open="openPicker === 'location'"
-                                    :items="locationPickerItems"
-                                    :model-value="selectedLocationId"
-                                    :highlight-id="suggestedLocationId"
-                                    :accent-color="selectedChannelColor"
-                                    :placeholder="__('Choose a table number')"
-                                    :empty-text="__('No service locations for this channel.')"
-                                    @update:open="(isOpen) => setPicker('location', isOpen)"
-                                    @update:model-value="chooseLocation"
-                                />
-                            </template>
-                        </div>
-                        <div v-if="needsTab" class="min-w-0" data-tab-field>
-                            <template v-if="tabSummaryVisible">
-                            <div class="flex min-h-10 items-end justify-between gap-2">
                             <button
+                                v-else-if="needsLocation"
                                 type="button"
-                                data-tab-summary
-                                class="flex min-w-0 flex-col items-start gap-0.5 touch-manipulation text-left"
-                                @click="openNewTabPicker"
+                                data-location-summary
+                                class="flex min-h-10 w-full flex-col items-start gap-0.5 touch-manipulation text-left"
+                                @click="openPicker === 'location' ? setPicker('location', false) : openContextPicker('location')"
                             >
-                                <span class="text-[10px] font-normal leading-none text-muted-foreground">{{ __('Tab') }}</span>
+                                <span class="text-[10px] font-normal leading-none text-muted-foreground">{{ __('Consumption location') }}</span>
                                 <span
-                                    data-tab-value
+                                    v-if="locationSummaryVisible"
+                                    data-location-value
                                     class="text-xl font-bold leading-none tracking-tight"
                                     :style="selectedChannelColor ? { color: selectedChannelColor } : {}"
                                     :class="selectedChannelColor ? '' : 'text-ocean-deep'"
-                                >{{ selectedTabLabel }}</span>
+                                >{{ selectedLocationLabel }}</span>
+                                <span
+                                    v-else
+                                    data-location-value
+                                    class="text-base font-bold leading-none tracking-tight text-ocean-deep"
+                                >{{ __('Choose table') }}</span>
                             </button>
-                            <button
-                                v-if="isOrderMode"
-                                type="button"
-                                data-new-tab
-                                class="min-h-8 shrink-0 rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold leading-tight text-white touch-manipulation"
-                                @click="openNewTabPicker"
-                            >
-                                {{ __('New tab') }}
-                            </button>
+                        </div>
+                        <div v-if="needsTab" class="min-w-0" data-tab-field>
+                            <div class="flex min-h-10 items-end justify-between gap-2">
+                                <button
+                                    type="button"
+                                    data-tab-summary
+                                    class="flex min-w-0 flex-col items-start gap-0.5 touch-manipulation text-left"
+                                    @click="openPicker === 'tab' ? closeTabPicker() : openNewTabPicker()"
+                                >
+                                    <span class="text-[10px] font-normal leading-none text-muted-foreground">{{ __('Tab') }}</span>
+                                    <span
+                                        v-if="tabSummaryVisible"
+                                        data-tab-value
+                                        class="text-xl font-bold leading-none tracking-tight"
+                                        :style="selectedChannelColor ? { color: selectedChannelColor } : {}"
+                                        :class="selectedChannelColor ? '' : 'text-ocean-deep'"
+                                    >{{ selectedTabLabel }}</span>
+                                    <span
+                                        v-else
+                                        data-tab-value
+                                        class="text-xl font-bold leading-none tracking-tight text-slate-400"
+                                    >—</span>
+                                </button>
+                                <button
+                                    v-if="isOrderMode && tabSummaryVisible"
+                                    type="button"
+                                    data-new-tab
+                                    class="min-h-8 shrink-0 rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold leading-tight text-white touch-manipulation"
+                                    @click="openNewTabPicker"
+                                >
+                                    {{ __('New tab') }}
+                                </button>
                             </div>
-                            </template>
-                            <template v-else-if="isOrderMode">
-                                <label class="mb-1 block text-[10px] font-medium text-ocean-deep">
-                                    {{ __('Tab') }} <span class="text-destructive">*</span>
-                                </label>
-                                <NumberScrollPicker
-                                    compact
-                                    :open="openPicker === 'tab'"
-                                    :items="tabPickerItems"
-                                    :model-value="selectedTabId"
-                                    :accent-color="selectedChannelColor"
-                                    :placeholder="__('Choose a tab number')"
-                                    :empty-text="__('No free tabs.')"
-                                    @update:open="(isOpen) => setPicker('tab', isOpen)"
-                                    @update:model-value="chooseTab"
-                                />
-                            </template>
                         </div>
                         <div
                             v-if="showOrderPanel"
@@ -2487,40 +3032,273 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
                                 type="button"
                                 data-send-order
                                 class="mt-1 min-h-9 w-full rounded-md bg-primary px-3 text-sm font-semibold text-white touch-manipulation disabled:opacity-40"
-                                :disabled="!orderSummaryLines.length"
+                                :disabled="!orderSummaryLines.length || sendingOrder"
                                 @click="sendOrder"
                             >
-                                {{ __('Send order') }}
+                                {{ sendingOrder ? __('Sending...') : __('Send order') }}
                             </button>
                         </div>
                         </template>
                     </div>
                     <div
-                        v-if="isOrderMode && openPicker === 'tab' && tabSummaryVisible"
-                        data-tab-picker
-                        class="pt-1"
+                        v-if="isOrderMode && openPicker === 'location' && needsLocation"
+                        data-location-picker
+                        class="pt-2"
                     >
-                        <p class="mb-1 text-[10px] font-medium text-muted-foreground">
-                            {{ tabPickerMode === 'move' ? __('Move to tab') : __('New tab') }}
-                        </p>
-                        <NumberScrollPicker
-                            compact
-                            :open="true"
-                            :items="groupedTabPickerItems"
-                            :model-value="selectedTabId"
-                            :accent-color="selectedChannelColor"
-                            :placeholder="tabPickerMode === 'move' ? __('Move to tab') : __('Choose a tab number')"
-                            :empty-text="__('No free tabs.')"
-                            @update:open="(isOpen) => setPicker('tab', isOpen)"
-                            @update:model-value="chooseTab"
-                        />
-                        <p
-                            data-new-tab-legend
-                            class="mt-1 flex items-center gap-1 text-[9px] font-normal leading-none text-muted-foreground"
-                        >
-                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                            *{{ __('New tab') }}
-                        </p>
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-heading text-base font-bold text-ocean-deep">
+                                    {{ __('Select table') }}
+                                </p>
+                                <button
+                                    type="button"
+                                    data-close-location-picker
+                                    class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500 transition hover:bg-slate-200 hover:text-ocean-deep touch-manipulation"
+                                    :aria-label="__('Close')"
+                                    @click="setPicker('location', false)"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            <p v-if="pendingLocationConfirmation" class="mt-2 text-xs text-muted-foreground">
+                                {{ __('Tap the table number to confirm. The order is not locked.') }}
+                            </p>
+
+                            <div class="mt-3">
+                                <input
+                                    v-model="locationPickerQuery"
+                                    type="text"
+                                    inputmode="search"
+                                    data-location-picker-search
+                                    :placeholder="__('Type the table number')"
+                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-ocean-deep placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                    @keydown.enter.prevent="submitLocationPickerSearch"
+                                />
+                            </div>
+
+                            <div v-if="filteredFreeLocations.length" data-location-picker-free class="mt-4">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="flex items-center gap-2 text-xs font-bold text-ocean-deep">
+                                        <span class="inline-block h-2.5 w-2.5 rounded-[3px] bg-emerald-500" aria-hidden="true" />
+                                        <span>{{ __('Free tables') }}</span>
+                                    </p>
+                                    <span class="text-xs text-muted-foreground">
+                                        {{ __(':count of :total', { count: filteredFreeLocations.length, total: channelLocations.length }) }}
+                                    </span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-5 gap-2">
+                                    <button
+                                        v-for="loc in visibleFreeLocations"
+                                        :key="loc.id"
+                                        type="button"
+                                        data-location-picker-option
+                                        class="flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-1 py-1.5 font-bold tabular-nums text-emerald-800 transition touch-manipulation"
+                                        :class="String(loc.id) === String(selectedLocationId) || String(loc.id) === String(suggestedLocationId)
+                                            ? 'border-2 border-ocean-deep bg-emerald-50 shadow-xs'
+                                            : 'border border-emerald-300 bg-emerald-50 hover:bg-emerald-100'"
+                                        @click="chooseLocation(loc.id)"
+                                    >
+                                        <span class="max-w-full truncate leading-tight" :class="pickerTileTextClass(loc.shortLabel)">{{ loc.shortLabel }}</span>
+                                    </button>
+                                </div>
+                                <button
+                                    v-if="!locationPickerQuery.trim() && filteredFreeLocations.length > FREE_LOCATIONS_PREVIEW_LIMIT"
+                                    type="button"
+                                    data-location-picker-toggle-free
+                                    class="mt-3 block w-full text-center text-xs font-semibold text-emerald-700 hover:underline touch-manipulation"
+                                    @click="showAllFreeLocations = !showAllFreeLocations"
+                                >
+                                    {{ showAllFreeLocations ? __('Show less') : __('See all free') }}
+                                </button>
+                            </div>
+
+                            <div v-if="filteredOccupiedLocations.length" data-location-picker-occupied class="mt-4">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="flex items-center gap-2 text-xs font-bold text-ocean-deep">
+                                        <span class="inline-block h-2.5 w-2.5 rounded-[3px] bg-amber-400" aria-hidden="true" />
+                                        <span>{{ __('Occupied tables') }}</span>
+                                    </p>
+                                    <span class="text-xs text-muted-foreground">
+                                        {{ filteredOccupiedLocations.length === 1
+                                            ? __(':count table', { count: 1 })
+                                            : __(':count tables', { count: filteredOccupiedLocations.length }) }}
+                                    </span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-5 gap-2">
+                                    <button
+                                        v-for="loc in filteredOccupiedLocations"
+                                        :key="loc.id"
+                                        type="button"
+                                        data-location-picker-option
+                                        data-location-picker-occupied-option
+                                        class="flex min-h-14 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-1 py-1.5 text-amber-900 transition touch-manipulation"
+                                        :class="String(loc.id) === String(selectedLocationId) || String(loc.id) === String(suggestedLocationId)
+                                            ? 'border-2 border-ocean-deep bg-amber-50 shadow-xs'
+                                            : 'border border-amber-300 bg-amber-50 hover:bg-amber-100'"
+                                        @click="chooseLocation(loc.id)"
+                                    >
+                                        <span class="max-w-full truncate font-bold leading-none tabular-nums text-amber-900" :class="pickerTileTextClass(loc.shortLabel)">{{ loc.shortLabel }}</span>
+                                        <span class="mt-1 max-w-full truncate text-[10px] font-medium leading-none text-amber-700">{{ loc.statusLabel }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p v-if="!hasLocationPickerMatches" class="mt-4 text-center text-xs text-muted-foreground">
+                                {{ __('No table found.') }}
+                            </p>
+
+                            <div
+                                data-location-picker-hint
+                                class="mt-4 rounded-xl bg-slate-200/80 px-4 py-2.5 text-center text-sm font-semibold text-slate-600"
+                            >
+                                {{ __('Tap a table') }}
+                            </div>
+                        </div>
+                    </div>
+                    <div
+                        v-if="isOrderMode && openPicker === 'tab' && needsTab"
+                        data-tab-picker
+                        class="pt-2"
+                    >
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-heading text-base font-bold text-ocean-deep">
+                                    {{ tabPickerMode === 'move' ? __('Move to tab') : __('Choose tab') }}
+                                </p>
+                                <button
+                                    type="button"
+                                    data-close-tab-picker
+                                    class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500 transition hover:bg-slate-200 hover:text-ocean-deep touch-manipulation"
+                                    :aria-label="__('Close')"
+                                    @click="closeTabPicker"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            <div class="mt-3 flex items-center gap-2">
+                                <input
+                                    v-model="tabPickerQuery"
+                                    type="text"
+                                    inputmode="search"
+                                    data-tab-picker-search
+                                    :placeholder="__('Type the tab number')"
+                                    class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-ocean-deep placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                    @keydown.enter.prevent="submitTabPickerSearch"
+                                />
+                                <button
+                                    v-if="nextFreeTab"
+                                    type="button"
+                                    data-tab-picker-next-free
+                                    class="shrink-0 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs font-bold text-blue-900 transition hover:bg-blue-100 touch-manipulation"
+                                    @click="chooseTab(nextFreeTab.id)"
+                                >
+                                    {{ __('Next free: :tab', { tab: nextFreeTab.label }) }}
+                                </button>
+                            </div>
+
+                            <div v-if="filteredCurrentTableTabs.length" data-tab-picker-table class="mt-4">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="flex items-center gap-2 text-xs font-bold text-ocean-deep">
+                                        <span class="inline-block h-2.5 w-2.5 rounded-[3px] bg-emerald-500" aria-hidden="true" />
+                                        <span>{{ __('From this table') }}{{ selectedLocationLabel ? ` · ${selectedLocationLabel}` : '' }}</span>
+                                    </p>
+                                    <span class="text-xs text-muted-foreground">
+                                        {{ filteredCurrentTableTabs.length === 1
+                                            ? __(':count open', { count: 1 })
+                                            : __(':count open plural', { count: filteredCurrentTableTabs.length }) }}
+                                    </span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-5 gap-2">
+                                    <button
+                                        v-for="tab in filteredCurrentTableTabs"
+                                        :key="tab.id"
+                                        type="button"
+                                        data-tab-picker-option
+                                        class="flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-1 py-1.5 font-bold tabular-nums text-emerald-800 transition touch-manipulation"
+                                        :class="String(tab.id) === String(selectedTabId)
+                                            ? 'border-2 border-ocean-deep bg-emerald-50 shadow-xs'
+                                            : 'border border-emerald-300 bg-emerald-50 hover:bg-emerald-100'"
+                                        @click="chooseTab(tab.id)"
+                                    >
+                                        <span class="max-w-full truncate leading-tight" :class="pickerTileTextClass(tab.label)">{{ tab.label }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div v-if="filteredFreeTabs.length" data-tab-picker-free class="mt-4">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="flex items-center gap-2 text-xs font-bold text-ocean-deep">
+                                        <span class="inline-block h-2.5 w-2.5 rounded-[3px] bg-blue-600" aria-hidden="true" />
+                                        <span>{{ __('Free') }}</span>
+                                    </p>
+                                    <span class="text-xs text-muted-foreground">
+                                        {{ __(':count of :total', { count: filteredFreeTabs.length, total: tabPickerItems.length }) }}
+                                    </span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-5 gap-2">
+                                    <button
+                                        v-for="tab in visibleFreeTabs"
+                                        :key="tab.id"
+                                        type="button"
+                                        data-tab-picker-option
+                                        class="flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-blue-200 bg-blue-50/50 px-1 py-1.5 font-bold tabular-nums text-blue-900 transition hover:bg-blue-100/70 touch-manipulation"
+                                        @click="chooseTab(tab.id)"
+                                    >
+                                        <span class="max-w-full truncate leading-tight" :class="pickerTileTextClass(tab.label)">{{ tab.label }}</span>
+                                    </button>
+                                </div>
+                                <button
+                                    v-if="!tabPickerQuery.trim() && filteredFreeTabs.length > FREE_TABS_PREVIEW_LIMIT"
+                                    type="button"
+                                    data-tab-picker-toggle-free
+                                    class="mt-3 block w-full text-center text-xs font-semibold text-blue-900 hover:underline touch-manipulation"
+                                    @click="showAllFreeTabs = !showAllFreeTabs"
+                                >
+                                    {{ showAllFreeTabs ? __('Show less') : __('See all free') }}
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="filteredOtherTableTabs.length"
+                                data-tab-picker-other-tables
+                                class="mt-4 border-t border-slate-100 pt-3"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="flex items-center gap-2 text-xs font-bold text-slate-500">
+                                        <span class="inline-block h-2.5 w-2.5 rounded-[3px] bg-slate-400" aria-hidden="true" />
+                                        <span>{{ __('On other tables') }}</span>
+                                    </p>
+                                    <span class="text-xs text-slate-400">
+                                        {{ filteredOtherTableTabs.length === 1
+                                            ? __(':count open', { count: 1 })
+                                            : __(':count open plural', { count: filteredOtherTableTabs.length }) }}
+                                    </span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-5 gap-2">
+                                    <button
+                                        v-for="tab in filteredOtherTableTabs"
+                                        :key="tab.id"
+                                        type="button"
+                                        data-tab-picker-option
+                                        data-tab-picker-other-table-option
+                                        class="flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 px-1 py-1.5 text-slate-500 transition hover:bg-slate-200/70 touch-manipulation"
+                                        @click="chooseTab(tab.id)"
+                                    >
+                                        <span class="max-w-full truncate font-bold leading-none tabular-nums text-slate-500" :class="pickerTileTextClass(tab.label)">{{ tab.label }}</span>
+                                        <span
+                                            v-if="tab.locationLabel"
+                                            class="mt-0.5 max-w-full truncate text-[9px] font-medium leading-none text-slate-400"
+                                        >{{ tab.locationLabel }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p v-if="!hasTabPickerMatches" class="mt-4 text-center text-xs text-muted-foreground">
+                                {{ __('No tab found.') }}
+                            </p>
+                        </div>
                     </div>
                     </section>
                 </div>
@@ -2531,39 +3309,152 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
         <div
             v-if="orderSuccessVisible"
             data-order-success
-            class="fixed inset-0 z-[60] flex items-center justify-center bg-white px-6"
+            class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-200/80 px-4"
         >
-            <div class="w-full max-w-sm text-center">
-                <p class="font-heading text-2xl font-bold leading-tight text-ocean-deep">{{ __('Order') }}</p>
-                <div v-if="orderSuccessTableHighlight" class="mt-8">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">{{ __('Table') }}</p>
-                    <p
-                        data-order-success-table
-                        class="mt-1 font-heading text-[clamp(3.5rem,18vw,6.5rem)] font-bold leading-none text-ocean-deep"
-                    >
-                        {{ orderSuccessTableHighlight }}
-                    </p>
+            <div class="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-[28px] bg-white p-6 text-center shadow-xl">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2 border-emerald-500 text-emerald-500" aria-hidden="true">
+                    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
                 </div>
-                <div v-if="orderSuccessTabHighlight" class="mt-6">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">{{ __('Tab') }}</p>
-                    <p
-                        data-order-success-tab
-                        class="mt-1 font-heading text-[clamp(3.5rem,18vw,6.5rem)] font-bold leading-none text-ocean-deep"
+                <p class="mt-4 font-heading text-2xl font-bold leading-tight text-ocean-deep">{{ __('Order sent') }}</p>
+                <p class="mt-1 text-sm text-muted-foreground">{{ orderSuccessSubtitle }}</p>
+                <div
+                    v-if="orderSuccessHasMultipleTabs"
+                    data-order-success-multi-tabs
+                    class="mt-5"
+                >
+                    <div class="flex items-center justify-between gap-4 rounded-2xl bg-slate-100 px-4 py-3.5">
+                        <p data-order-success-tab-count class="text-left text-sm font-medium text-muted-foreground">
+                            {{ __(':count tabs in this order', { count: orderSuccessTabGroups.length }) }}
+                        </p>
+                        <div v-if="orderSuccessTableHighlight" class="shrink-0 text-right">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                                {{ selectedChannel?.name || __('Table') }}
+                            </p>
+                            <p
+                                data-order-success-table
+                                class="mt-0.5 font-heading text-5xl font-bold leading-none text-ocean-deep"
+                            >
+                                {{ orderSuccessTableHighlight }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div
+                    v-else-if="orderSuccessTableHighlight || orderSuccessTabHighlight"
+                    class="mt-5 flex gap-2"
+                >
+                    <div
+                        v-if="orderSuccessTableHighlight"
+                        class="min-w-0 flex-1 rounded-2xl bg-slate-100 px-3 py-4"
                     >
-                        {{ orderSuccessTabHighlight }}
-                    </p>
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ selectedChannel?.name || __('Table') }}</p>
+                        <p
+                            data-order-success-table
+                            class="mt-1 font-heading text-5xl font-bold leading-none text-ocean-deep"
+                        >
+                            {{ orderSuccessTableHighlight }}
+                        </p>
+                    </div>
+                    <div
+                        v-if="orderSuccessTabHighlight"
+                        class="min-w-0 flex-1 rounded-2xl bg-slate-100 px-3 py-4"
+                    >
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Tab') }}</p>
+                        <p
+                            data-order-success-tab
+                            class="mt-1 font-heading text-5xl font-bold leading-none text-ocean-deep"
+                        >
+                            {{ orderSuccessTabHighlight }}
+                        </p>
+                    </div>
                 </div>
                 <p
                     v-else-if="orderSuccessName"
-                    class="mt-6 font-heading text-3xl font-bold leading-tight text-ocean-deep"
+                    class="mt-5 font-heading text-3xl font-bold leading-tight text-ocean-deep"
                 >
                     {{ orderSuccessName }}
                 </p>
-                <p class="mt-6 text-lg font-medium text-ocean-deep">{{ __('placed successfully') }}</p>
+                <div v-if="orderSuccessItems.length" data-order-success-items class="mt-6 text-left">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Order items') }}</p>
+                    <div class="mt-2 overflow-hidden rounded-2xl bg-slate-50">
+                        <template v-if="orderSuccessHasMultipleTabs">
+                            <div
+                                data-order-success-tab-column-header
+                                class="flex items-center gap-2 border-b border-white px-3 pb-1 pt-2"
+                            >
+                                <span class="w-12 shrink-0 text-center text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                    {{ __('Tab') }}
+                                </span>
+                            </div>
+                            <template v-for="(group, groupIndex) in orderSuccessTabGroups" :key="group.tabLabel || groupIndex">
+                                <div
+                                    v-for="(line, index) in group.lines"
+                                    :key="`${group.tabLabel}-${line.name}-${index}`"
+                                    class="flex items-center justify-between gap-2 px-3 py-2.5"
+                                    :class="groupIndex || index ? 'border-t border-white' : ''"
+                                >
+                                    <span
+                                        data-order-success-tab-badge
+                                        class="inline-flex w-12 shrink-0 items-center justify-center rounded-lg px-2 py-1 text-base font-bold leading-none tabular-nums"
+                                        :class="successTabBadgeClass(groupIndex)"
+                                    >{{ group.tabHighlight || group.tabLabel }}</span>
+                                    <p class="min-w-0 flex-1 text-sm font-medium leading-snug text-ocean-deep">
+                                        <span
+                                            class="mr-1 inline-flex min-w-6 items-center justify-center rounded px-1 text-xs font-bold"
+                                            :class="Number(line.quantity) > 1 ? 'bg-teal-500 text-white' : 'text-muted-foreground'"
+                                        >{{ line.quantity }}×</span>
+                                        {{ line.name }}
+                                    </p>
+                                    <span class="shrink-0 text-sm font-semibold tabular-nums text-ocean-deep">{{ formatOrderMoney(line.total) }}</span>
+                                </div>
+                            </template>
+                        </template>
+                        <template v-else>
+                            <div
+                                v-for="(line, index) in orderSuccessItems"
+                                :key="`${line.name}-${index}`"
+                                class="flex items-center justify-between gap-2 px-3 py-2.5"
+                                :class="index ? 'border-t border-white' : ''"
+                            >
+                                <p class="min-w-0 truncate text-sm font-medium text-ocean-deep">
+                                    <span
+                                        class="mr-1.5 inline-flex min-w-6 items-center justify-center rounded px-1.5 text-xs font-bold"
+                                        :class="Number(line.quantity) > 1 ? 'bg-teal-500 text-white' : 'text-muted-foreground'"
+                                    >{{ line.quantity }}×</span>
+                                    {{ line.name }}
+                                </p>
+                                <span class="shrink-0 text-sm font-semibold tabular-nums text-ocean-deep">{{ formatOrderMoney(line.total) }}</span>
+                            </div>
+                        </template>
+                    </div>
+                    <div v-if="orderSuccessHasMultipleTabs" data-order-success-tab-summary class="mt-4">
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                            {{ __('Tabs summary') }}
+                        </p>
+                        <div class="mt-2 space-y-1.5 rounded-2xl bg-slate-50 px-3 py-2.5">
+                            <div
+                                v-for="group in orderSuccessTabGroups"
+                                :key="`total-${group.tabLabel}`"
+                                class="flex items-center justify-between"
+                            >
+                                <p class="text-sm text-muted-foreground">{{ __('Tab') }} {{ group.tabHighlight || group.tabLabel }}</p>
+                                <p class="text-sm tabular-nums text-muted-foreground">{{ formatOrderMoney(group.total) }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center justify-between px-1">
+                        <p class="text-sm text-muted-foreground">{{ __('Order total') }}</p>
+                        <p data-order-success-total class="font-heading text-xl font-bold tabular-nums text-ocean-deep">
+                            {{ formatOrderMoney(orderSuccessTotal) }}
+                        </p>
+                    </div>
+                </div>
                 <AppButton
                     data-order-success-ok
                     size="lg"
-                    class="mt-8 min-h-12 w-full text-lg"
+                    class="mt-6 min-h-12 w-full rounded-xl bg-ocean-deep text-lg text-white hover:bg-ocean-deep"
                     @click="closeOrderSuccess"
                 >
                     {{ __('OK') }}
@@ -2588,6 +3479,16 @@ const itemName = (item) => item?.product?.name ?? item?.combo?.name ?? '';
             @add-to-cart="addToCart"
             @remove-item="removeEditingItem"
             @change-tab="changeEditingItemTab"
+        />
+
+        <AppConfirmModal
+            :show="Boolean(itemToDelete)"
+            :title="__('Delete')"
+            :message="__('Delete this item from the order?')"
+            :confirm-label="__('Delete')"
+            variant="destructive"
+            @confirm="deleteConfirmedItem"
+            @cancel="itemToDelete = null"
         />
     </component>
 </template>
