@@ -3,7 +3,7 @@
 # Redis: local (container)
 #
 # Assets do frontend: buildados localmente e sincronizados via rsync, NÃO mais
-# pelo Docker (ver scripts/deploy-assets.sh). O container `app` monta
+# pelo Docker (ver scripts/deploy.sh). O container `app` monta
 # public/build/ como bind mount, então basta rodar o script e reiniciar/
 # recarregar o container não é nem necessário (Apache lê os arquivos direto).
 #

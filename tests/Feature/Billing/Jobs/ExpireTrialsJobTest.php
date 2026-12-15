@@ -10,19 +10,13 @@ use App\Models\Tenant\VenueSubscription;
 use App\Models\User;
 use App\Notifications\Billing\TrialExpired;
 use Carbon\Carbon;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class ExpireTrialsJobTest extends TestCase
 {
-    use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->artisan('db:migrate-all --fresh --force');
-    }
+    use RefreshAllDatabases;
 
     public function test_it_expires_corporation_trial_when_due(): void
     {

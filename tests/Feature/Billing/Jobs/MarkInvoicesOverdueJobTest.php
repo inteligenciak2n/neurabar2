@@ -11,10 +11,13 @@ use App\Models\Tenant\VenueInvoice;
 use App\Notifications\Billing\InvoiceOverdue;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class MarkInvoicesOverdueJobTest extends TestCase
 {
+    use RefreshAllDatabases;
+
     public function test_it_marks_open_past_due_venue_invoices_as_overdue(): void
     {
         $venue = Venue::factory()->create();

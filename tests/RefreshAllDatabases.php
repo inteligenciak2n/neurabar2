@@ -8,8 +8,23 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /**
  * Substituto para o RefreshDatabase do Laravel em ambientes multi-banco.
+ *
  * Usa o RefreshDatabase como base (para ser detectado pelo setUpTraits()),
- * sobrescreve migrateDatabases() para migrar todos os bancos.
+ * sobrescreve migrateDatabases() para migrar todos os bancos e estende
+ * connectionsToTransact() para envolver em transação TODAS as conexões
+ * (saas + bancos operacionais).
+ *
+ * TODO teste de Feature que toca banco DEVE usar este trait. O
+ * RefreshDatabase nativo do Laravel:
+ *   - roda `migrate:fresh` no caminho padrão (que aqui não tem migrations:
+ *     elas ficam em database/migrations/saas, .../support e .../operational);
+ *   - só transaciona a conexão padrão, então escritas nos bancos
+ *     operacionais (operation_default_*) são commitadas e vazam para os
+ *     testes seguintes, poluindo asserções de contagem (ex.: MRR,
+ *     assertDatabaseCount).
+ *
+ * Testes que não tocam banco (ex.: circuit breaker com Http::fake,
+ * controller de traduções com diretório temporário) podem seguir sem trait.
  */
 trait RefreshAllDatabases
 {

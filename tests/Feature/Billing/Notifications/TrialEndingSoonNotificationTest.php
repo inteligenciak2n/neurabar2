@@ -7,19 +7,13 @@ use App\Models\Tenant\Corporation;
 use App\Models\Tenant\CorporationSubscription;
 use App\Models\User;
 use App\Notifications\Billing\TrialEndingSoon;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class TrialEndingSoonNotificationTest extends TestCase
 {
-    use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->artisan('db:migrate-all --fresh --force');
-    }
+    use RefreshAllDatabases;
 
     public function test_notification_sent_when_trial_ends_soon(): void
     {

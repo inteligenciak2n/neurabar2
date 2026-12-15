@@ -1,5 +1,11 @@
 # Guia de Deploy — NeuraBar (Produção)
 
+> **Guia legado (stack 100% Docker).** O runbook vigente é o
+> [`deploy.md`](../deploy.md) na raiz do repositório: stack nativa com
+> releases/`current`, deploy via `scripts/deploy.sh` e somente o Soketi em
+> Docker. Este documento é mantido como referência histórica da abordagem
+> anterior.
+
 > Domínios utilizados neste guia como referência:
 > - **Landing page**: `neurabar.com` e `www.neurabar.com`
 > - **Aplicação**: `app.neurabar.com`
@@ -119,7 +125,7 @@ BROADCAST_CONNECTION=pusher
 
 ## 3. Build e Subir os Containers Docker
 
-O `Dockerfile.prod` instala as dependências Composer (PHP 8.2 + Apache). Os assets do frontend **não são mais buildados pelo Docker**: rode `scripts/deploy-assets.sh` localmente (build com `.env.production` + rsync para `/var/www/neurabar/public/build`) antes ou depois de subir os containers — o diretório é montado como bind mount no serviço `app`.
+O `Dockerfile.prod` instala as dependências Composer (PHP 8.2 + Apache). Os assets do frontend **não são mais buildados pelo Docker**: rode o build local (o `scripts/deploy.sh` atual faz isso; este guia legado citava o antigo `scripts/deploy-assets.sh`) antes ou depois de subir os containers — o diretório é montado como bind mount no serviço `app`.
 
 ```bash
 cd /var/www/neurabar
@@ -375,7 +381,7 @@ Internet
 docker compose -f compose.prod.yaml down
 
 # 2. Buildar os assets do frontend localmente e sincronizar via rsync
-scripts/deploy-assets.sh
+#    (hoje: scripts/deploy.sh; este guia legado citava scripts/deploy-assets.sh)
 
 # 3. Buildar o backend (sem subir containers)
 docker compose -f compose.prod.yaml build --no-cache app

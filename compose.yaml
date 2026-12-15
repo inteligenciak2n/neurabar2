@@ -1,11 +1,11 @@
 services:
     laravel.test:
         build:
-            context: './vendor/laravel/sail/runtimes/8.2'
+            context: './vendor/laravel/sail/runtimes/8.5'
             dockerfile: Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
-        image: 'sail-8.2/app'
+        image: 'sail-8.5/app'
         extra_hosts:
             - 'host.docker.internal:host-gateway'
         ports:
@@ -26,11 +26,11 @@ services:
             - soketi
     vite:
         build:
-            context: './vendor/laravel/sail/runtimes/8.2'
+            context: './vendor/laravel/sail/runtimes/8.5'
             dockerfile: Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
-        image: 'sail-8.2/app'
+        image: 'sail-8.5/app'
         ports:
             - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
         environment:
@@ -91,11 +91,11 @@ services:
             timeout: 5s
     queue:
         build:
-            context: './vendor/laravel/sail/runtimes/8.2'
+            context: './vendor/laravel/sail/runtimes/8.5'
             dockerfile: Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
-        image: 'sail-8.2/app'
+        image: 'sail-8.5/app'
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1

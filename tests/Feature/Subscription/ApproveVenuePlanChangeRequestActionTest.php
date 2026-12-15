@@ -10,19 +10,13 @@ use App\Models\Tenant\Venue;
 use App\Models\Tenant\VenuePlanAssignment;
 use App\Models\Tenant\VenuePlanChangeRequest;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class ApproveVenuePlanChangeRequestActionTest extends TestCase
 {
-    use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->artisan('db:migrate-all --fresh --force');
-    }
+    use RefreshAllDatabases;
 
     public function test_approval_closes_the_current_assignment_and_schedules_the_requested_plan_without_overlap(): void
     {

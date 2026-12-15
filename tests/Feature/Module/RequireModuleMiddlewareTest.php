@@ -11,10 +11,13 @@ use App\Models\Tenant\CorporationSubscription;
 use App\Models\Tenant\Venue;
 use App\Models\Tenant\VenueModule;
 use App\Models\Tenant\VenueSubscription;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class RequireModuleMiddlewareTest extends TestCase
 {
+    use RefreshAllDatabases;
+
     private function setupVenueWithMenu(Venue $venue): CorporationSubscription
     {
         $subscription = CorporationSubscription::factory()->create([

@@ -12,10 +12,13 @@ use App\Models\Settings\ServiceLocation;
 use App\Models\Settings\Tab;
 use App\Models\Settings\VenueSettings;
 use App\Models\Tenant\Venue;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class VenueConfigurationAdaptationTest extends TestCase
 {
+    use RefreshAllDatabases;
+
     public function test_disabling_tabs_globally_hides_tab_flows_and_allows_orders_without_tabs_everywhere(): void
     {
         $venue = Venue::factory()->create();

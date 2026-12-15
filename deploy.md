@@ -1,28 +1,50 @@
-# Deploy nativo do NeuraBar no Ubuntu 24.04
+# Deploy nativo do NeuraBar no Ubuntu 24.04 (EC2)
 
-Este runbook instala e opera a produção sem Docker. Topologia adotada:
+Este runbook instala e opera a produção sem Docker — com uma exceção: o
+**Soketi** permanece em container (facilidade de instalação e execução).
+Topologia adotada:
 
 - `neurabar.com` e `www.neurabar.com`: landing page estática;
-- `app.neurabar.com`: Laravel 12 via Nginx e PHP-FPM 8.3;
-- PostgreSQL e Redis locais;
+- `app.neurabar.com`: Laravel 12 via Nginx e PHP-FPM 8.5;
+- PostgreSQL e Redis locais (nativos);
 - Soketi em um único container Docker, publicado como WSS pelo Nginx;
 - Supervisor para filas; cron para o scheduler.
 
-Os comandos assumem o usuário `ubuntu` e o projeto em `/var/www/neurabar`.
-Troque-os de forma consistente se o servidor usar outros valores.
+O deploy de código segue o modelo **releases + symlink `current`**: cada
+deploy publica uma cópia completa e imutável em
+`/var/www/neurabar/releases/<timestamp>/`, e o symlink `current` só é trocado
+no final, em caso de sucesso. Arquivos mutáveis (`.env`, `storage`,
+`resources/translations`) vivem em `shared/` e são linkados em cada release.
+O script `scripts/deploy.sh` automatiza build local + rsync + ativação e
+oferece rollback para a release imediatamente anterior. A landing page
+estática tem deploy independente via `scripts/deploy-lp.sh`, com o mesmo
+modelo de releases/`current` em `/var/www/neurabar-lp`.
+
+Os comandos assumem o usuário de deploy `neurabar` e o projeto em
+`/var/www/neurabar`. Troque-os de forma consistente se o servidor usar outros
+valores.
 
 ## 1. Arquitetura e pré-requisitos
 
 ```text
 Internet
   +-- neurabar.com / www.neurabar.com
-  |     +-- Nginx :443 --> /var/www/neurabar/landingpage
+  |     +-- Nginx :443 --> /var/www/neurabar-lp/current   (landing page)
   +-- app.neurabar.com
-        +-- HTTPS --> Nginx --> PHP-FPM --> Laravel public/index.php
+        +-- HTTPS --> Nginx --> PHP-FPM --> /var/www/neurabar/current/public/index.php
         +-- WSS /app/* e /apps/* --> Nginx --> Soketi 127.0.0.1:6001
 
 Laravel e workers --> PostgreSQL 127.0.0.1:5432
                     --> Redis      127.0.0.1:6379
+
+/var/www/neurabar
+  +-- releases/<timestamp>/   (uma por deploy; imutável após ativação)
+  +-- shared/                 (.env, storage e resources/translations)
+  +-- current -> releases/<timestamp>
+
+/var/www/neurabar-lp
+  +-- releases/<timestamp>/   (uma por deploy da landing page)
+  +-- current -> releases/<timestamp>
 ```
 
 Antes de iniciar:
@@ -30,9 +52,10 @@ Antes de iniciar:
 1. Use uma EC2 x86_64. Instâncias AWS Graviton/ARM64 não são suportadas por
    esta configuração do Soketi.
 2. Aponte os registros DNS `A` dos três nomes para o IP do servidor.
-3. Libere somente TCP `22`, `80` e `443` no firewall da nuvem.
-4. Garanta acesso do servidor ao repositório privado.
-5. Faça backup dos bancos e do `.env` da instalação anterior.
+3. Libere somente TCP `22`, `80` e `443` no firewall da nuvem (Security
+   Group) e no UFW da instância.
+4. Tenha à mão uma chave SSH e as credenciais de e-mail/Asaas/AWS da aplicação.
+5. Faça backup dos bancos e do `.env` da instalação anterior, se houver.
 
 Valide a arquitetura antes de prosseguir:
 
@@ -62,31 +85,33 @@ expostos à Internet.
 
 ## 2. Instalar a stack
 
-O Ubuntu 24.04 fornece PHP 8.3 em seu repositório oficial. A aplicação declara
-compatibilidade com PHP `^8.2`, portanto não é necessário adicionar um PPA.
+O Ubuntu 24.04 **não fornece PHP 8.5** no repositório oficial: use o PPA do
+Ondřej, o mesmo usado pelo restante do ecossistema. A aplicação declara
+compatibilidade com PHP `^8.2`, e o 8.5 está dentro dessa faixa.
+
+O servidor **não precisa de Node.js**: o build do Vite acontece na máquina de
+quem dispara o deploy (seção 8), e o runtime Node do Soketi fica encapsulado
+em sua imagem Docker.
 
 ```bash
+sudo add-apt-repository -y ppa:ondrej/php
 sudo apt update
 sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
 sudo apt install -y \
-    ca-certificates curl git unzip rsync acl \
+    ca-certificates curl git unzip rsync \
     nginx postgresql postgresql-contrib redis-server supervisor \
     docker.io docker-compose-v2 \
     certbot python3-certbot-nginx \
-    php8.3-fpm php8.3-cli php8.3-common php8.3-pgsql \
-    php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip \
-    php8.3-bcmath php8.3-gd php8.3-intl php8.3-redis \
-    php8.3-opcache
+    php8.5-fpm php8.5-cli php8.5-common php8.5-pgsql \
+    php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip \
+    php8.5-bcmath php8.5-gd php8.5-intl php8.5-redis \
+    php8.5-opcache
 ```
 
-Instale Node.js 22 LTS somente para o build do Vite. O runtime Node do Soketi
-fica encapsulado em sua imagem Docker:
+Confirme as extensões antes de prosseguir:
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-node --version
-npm --version
+php8.5 -m | grep -E 'pdo_pgsql|redis|gd|bcmath|intl|zip|mbstring'
 ```
 
 Instale o Composer validando o instalador:
@@ -95,22 +120,23 @@ Instale o Composer validando o instalador:
 cd /tmp
 EXPECTED_CHECKSUM="$(curl -fsSL https://composer.github.io/installer.sig)"
 curl -fsSL https://getcomposer.org/installer -o composer-setup.php
-ACTUAL_CHECKSUM="$(php -r "echo hash_file('sha384', 'composer-setup.php');")"
+ACTUAL_CHECKSUM="$(php8.5 -r "echo hash_file('sha384', 'composer-setup.php');")"
 test "$EXPECTED_CHECKSUM" = "$ACTUAL_CHECKSUM"
-sudo php composer-setup.php --install-dir=/usr/local/bin --filename=composer
+sudo php8.5 composer-setup.php --install-dir=/usr/local/bin --filename=composer
 rm composer-setup.php
 composer --version
 ```
 
 ```bash
-sudo systemctl enable --now php8.3-fpm postgresql redis-server supervisor nginx docker
-sudo systemctl --no-pager --full status php8.3-fpm postgresql redis-server supervisor nginx docker
+sudo systemctl enable --now php8.5-fpm postgresql redis-server supervisor nginx docker
+sudo systemctl --no-pager --full status php8.5-fpm postgresql redis-server supervisor nginx docker
 ```
 
 ## 3. Ajustar o PHP-FPM
 
-Mantenha o pool PHP como `www-data`. Não altere seu usuário para `ubuntu`.
-Crie `/etc/php/8.3/fpm/conf.d/99-neurabar.ini`:
+Mantenha o pool PHP como `www-data`. Não altere seu usuário: o código das
+releases pertence ao grupo `www-data` justamente para o pool ler os arquivos.
+Crie `/etc/php/8.5/fpm/conf.d/99-neurabar.ini`:
 
 ```ini
 expose_php = Off
@@ -129,23 +155,25 @@ opcache.revalidate_freq = 0
 ```
 
 ```bash
-sudo php-fpm8.3 -t
-sudo systemctl restart php8.3-fpm
-sudo systemctl --no-pager --full status php8.3-fpm
+sudo php-fpm8.5 -t
+sudo systemctl restart php8.5-fpm
+sudo systemctl --no-pager --full status php8.5-fpm
 ```
 
-Com `opcache.validate_timestamps=0`, reinicie ou recarregue o PHP-FPM após cada
-deploy de código PHP.
+Com `opcache.validate_timestamps=0`, o PHP-FPM precisa ser reiniciado ou
+recarregado após cada deploy de código PHP — o `scripts/deploy.sh` faz o
+reload automaticamente. Como cada release tem caminho próprio, o opcache não
+serve código velho de uma release para a nova.
 
 O teste precisa de `sudo` porque a configuração global abre
-`/var/log/php8.3-fpm.log`, normalmente protegido como `root:root` com modo
-`0600`. Executar `php-fpm8.3 -t` como `ubuntu` retorna `Permission denied` mesmo
-quando a configuração está correta. Não altere a permissão do log para contornar
-isso; para diagnosticar falhas, use:
+`/var/log/php8.5-fpm.log`, normalmente protegido como `root:root` com modo
+`0600`. Executar `php-fpm8.5 -t` como usuário comum retorna `Permission denied`
+mesmo quando a configuração está correta. Não altere a permissão do log para
+contornar isso; para diagnosticar falhas, use:
 
 ```bash
-sudo php-fpm8.3 -tt
-sudo journalctl -u php8.3-fpm --since '10 minutes ago' --no-pager
+sudo php-fpm8.5 -tt
+sudo journalctl -u php8.5-fpm --since '10 minutes ago' --no-pager
 ```
 
 ## 4. Configurar PostgreSQL
@@ -191,13 +219,6 @@ sudo -u postgres psql -tAc \
 O listener deve estar limitado a `localhost`, `127.0.0.1` e/ou `::1`.
 Na consulta da role, o resultado esperado é `neurabar | t | f | f`.
 
-Valide a criação de schemas sem deixar objetos de teste:
-
-```bash
-psql -h 127.0.0.1 -U neurabar -d laravel_saas \
-    -c 'CREATE SCHEMA deploy_permission_test; DROP SCHEMA deploy_permission_test;'
-```
-
 > `CREATEDB` aumenta o impacto de um eventual vazamento das credenciais da
 > aplicação. Mantenha o PostgreSQL restrito ao loopback, use uma senha exclusiva
 > e monitore a criação de databases. Não conceda `SUPERUSER` como atalho.
@@ -223,42 +244,86 @@ sudo ss -lntp | grep ':6379'
 
 O comando deve retornar `PONG`, com listener apenas no loopback.
 
-## 6. Preparar a aplicação
+## 6. Usuário de deploy e diretórios
+
+Crie um usuário dedicado para o deploy. O diretório home é o próprio
+`/var/www/neurabar`, de onde saem `releases/`, `shared/` e o symlink
+`current`:
 
 ```bash
-sudo mkdir -p /var/www/neurabar
-sudo chown ubuntu:ubuntu /var/www/neurabar
-git clone https://github.com/inteligenciak2n/neurabar2.git /var/www/neurabar
-cd /var/www/neurabar
+sudo useradd --system \
+    --home /var/www/neurabar \
+    --shell /bin/bash \
+    --create-home \
+    neurabar
+sudo usermod -aG www-data neurabar
 
-mkdir -p \
-    bootstrap/cache \
-    storage/framework/cache/data \
-    storage/framework/sessions \
-    storage/framework/views \
-    storage/logs \
-    storage/app/private \
-    storage/app/public 
+sudo mkdir -p /var/www/neurabar/{releases,shared}
+sudo mkdir -p /var/www/neurabar/shared/storage/framework/{cache/data,sessions,views}
+sudo mkdir -p /var/www/neurabar/shared/storage/{logs,app/private,app/public}
+sudo mkdir -p /var/www/neurabar/shared/translations
 
-sudo chown -R ubuntu:www-data storage bootstrap/cache
-sudo setfacl -R -m u:ubuntu:rwx,u:www-data:rwx storage bootstrap/cache
-sudo setfacl -dR -m u:ubuntu:rwx,u:www-data:rwx storage bootstrap/cache
-
-test -f .env || cp .env.example .env
-chmod 640 .env
-nano .env
-
-composer install \
-    --no-dev \
-    --prefer-dist \
-    --optimize-autoloader \
-    --no-interaction
+sudo chown -R neurabar:neurabar /var/www/neurabar/releases
+sudo chown -R neurabar:www-data /var/www/neurabar/shared
+sudo chmod -R ug+rwX,g+s /var/www/neurabar/shared
 ```
 
-Em repositório privado, configure antes uma deploy key ou outro acesso não
-interativo.
+O que fica em `shared/` e por quê:
+
+- `shared/.env`: configuração única, sobrevive a todos os deploys (seção 7);
+- `shared/storage`: uploads, logs, sessões, cache e views compiladas;
+- `shared/translations`: os JSONs de tradução são **dados mutáveis** — o
+  serviço de tradução da aplicação os edita em runtime, então não podem viver
+  dentro de uma release (que é descartada na limpeza).
+
+O grupo `www-data` com escrita (`g+rwX`) e o bit setgid (`g+s`) fazem o
+PHP-FPM (pool `www-data`) e os workers (usuário `neurabar`, membro do grupo)
+escreverem nos mesmos arquivos sem depender de ACLs.
+
+Acesso SSH: copie sua chave pública para o usuário de deploy.
+
+```bash
+sudo install -d -o neurabar -g neurabar -m 700 /var/www/neurabar/.ssh
+sudo tee -a /var/www/neurabar/.ssh/authorized_keys \
+    >/dev/null <<< 'ssh-ed25519 AAAA...'
+sudo chown neurabar:neurabar /var/www/neurabar/.ssh/authorized_keys
+sudo chmod 600 /var/www/neurabar/.ssh/authorized_keys
+```
+
+Na sua máquina, crie a entrada `~/.ssh/config`:
+
+```text
+Host neurabar
+    HostName <IP-ou-DNS-da-EC2>
+    User neurabar
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+Sudo mínimo: o deploy só precisa recarregar o PHP-FPM. Crie
+`/etc/sudoers.d/neurabar-deploy`:
+
+```bash
+echo 'neurabar ALL=(root) NOPASSWD: /usr/bin/systemctl reload php8.5-fpm' \
+    | sudo tee /etc/sudoers.d/neurabar-deploy
+sudo chmod 440 /etc/sudoers.d/neurabar-deploy
+sudo visudo -c
+```
+
+Não conceda Docker ao usuário de deploy: `docker compose` equivale a root, e
+o deploy não precisa dele (o Soketi é operado manualmente, seção 10).
 
 ## 7. `.env` de produção
+
+Crie **uma vez** em `/var/www/neurabar/shared/.env`. Gere os segredos antes
+do primeiro deploy. A chave Laravel precisa existir já no `.env` — gere no
+formato `base64:`:
+
+```bash
+php8.5 -r 'echo "base64:", base64_encode(random_bytes(32)), PHP_EOL;'   # APP_KEY
+openssl rand -hex 32                                                    # PUSHER_APP_KEY
+openssl rand -hex 32                                                    # PUSHER_APP_SECRET
+```
 
 Use este bloco como base. Preserve também as variáveis de e-mail, AWS, Asaas,
 LaraOwl e demais integrações da aplicação. Nunca versione o `.env`.
@@ -266,7 +331,7 @@ LaraOwl e demais integrações da aplicação. Nunca versione o `.env`.
 ```dotenv
 APP_NAME=NeuraBar
 APP_ENV=production
-APP_KEY=
+APP_KEY=base64:SUBSTITUA_PELA_CHAVE_GERADA_ACIMA
 APP_DEBUG=false
 APP_URL=https://app.neurabar.com
 LANDING_PAGE_URL=https://neurabar.com
@@ -314,80 +379,119 @@ PUSHER_HOST=127.0.0.1
 PUSHER_PORT=6001
 PUSHER_SCHEME=http
 
-VITE_APP_NAME="${APP_NAME}"
-VITE_PUSHER_APP_KEY="${PUSHER_APP_KEY}"
-VITE_PUSHER_HOST=app.neurabar.com
-VITE_PUSHER_PORT=443
-VITE_PUSHER_SCHEME=https
-
 FILESYSTEM_DISK=local
 ```
 
-Gere segredos independentes com `openssl rand -hex 32`. Gere a chave Laravel
-somente se `APP_KEY` estiver vazia:
+> As variáveis `VITE_*` (por exemplo `VITE_PUSHER_HOST=app.neurabar.com`,
+> `VITE_PUSHER_PORT=443`, `VITE_PUSHER_SCHEME=https`) entram no bundle **no
+> build local** e vêm do `.env.production` da máquina de deploy (seção 8),
+> não do `.env` do servidor.
+
+Ajuste as permissões para o PHP-FPM (grupo `www-data`) ler e o usuário de
+deploy editar:
 
 ```bash
-php artisan key:generate --force
+sudo chown neurabar:www-data /var/www/neurabar/shared/.env
+sudo chmod 640 /var/www/neurabar/shared/.env
 ```
 
-Não altere a `APP_KEY` durante uma migração: isso invalida sessões e dados
+Não altere a `APP_KEY` depois que houver dados: isso invalida sessões e dados
 criptografados existentes.
 
-## 8. Build, migrations e permissões
+## 8. Primeiro deploy (aplicação)
 
-As variáveis `VITE_*` entram nos arquivos durante o build. Portanto, finalize o
-`.env` antes destes comandos:
+Na sua máquina (não no servidor), confirme os pré-requisitos do build:
+
+- Node.js **v22.15.0** e `npm` instalados. O repositório traz `.nvmrc` com a
+  versão exata — com `nvm`, basta `nvm use` na raiz do repositório; o
+  `scripts/deploy.sh` recusa build com outra versão de Node;
+- o arquivo `.env.production` existe na raiz do repositório local com os
+  valores de produção (`VITE_PUSHER_HOST=app.neurabar.com`,
+  `VITE_PUSHER_PORT=443`, `VITE_PUSHER_SCHEME=https`, `VITE_PUSHER_APP_KEY`,
+  `VITE_PUSHER_APP_CLUSTER`); o Vite o carrega automaticamente em modo
+  production;
+- acesso SSH ao host `neurabar` (seção 6);
+- `rsync` e `curl` instalados.
+
+O primeiro deploy é o próprio `scripts/deploy.sh` — ele faz build local,
+rsync, Composer, links de `shared/`, migrations, caches e a ativação do
+symlink `current`. Como o Nginx/TLS ainda não existem, desative o health check
+desta execução:
 
 ```bash
-cd /var/www/neurabar
-npm ci
-npm run build
-
-php artisan storage:link
-php artisan assets:link
-php artisan db:migrate-all --force
-php artisan optimize
-php artisan view:cache
+cd <seu-checkout-do-repositório>
+HEALTHCHECK_URL= scripts/deploy.sh
 ```
 
-Nunca use `db:migrate-all --fresh` em produção, pois ele apaga as tabelas.
+O que acontece nesta ordem:
+
+1. **Local:** build do Vite (`npm ci --ignore-scripts && npm run build`),
+   gerando `public/build` com as variáveis de produção.
+2. **rsync** do código para `/var/www/neurabar/releases/<timestamp>/`,
+   excluindo `node_modules`, `vendor`, `storage`, `.env*`, `tests`,
+   `bootstrap/cache`, `docs`, a `landingpage` (tem deploy próprio, seção 9),
+   arquivos Docker e similares. Sobem apenas código + assets compilados (o
+   `public/build` recém-gerado inclusive).
+3. **Na EC2:** `composer install --no-dev --optimize-autoloader`; links de
+   `shared/.env`, `shared/storage` e `shared/translations` (no primeiro
+   deploy, as traduções versionadas são copiadas para `shared/` — deploys
+   seguintes não sobrescrevem o que a aplicação editou); permissões do grupo
+   `www-data`; `storage:link` e `assets:link`; `db:migrate-all --force`
+   (banco central saas + bancos operacionais); `config:cache`, `route:cache`
+   e `event:cache` (views são compiladas sob demanda, para nunca vazar views
+   de uma release na outra via storage compartilhado).
+4. **Ativação:** o symlink `current` só é trocado no final, em caso de
+   sucesso; em seguida os workers reiniciam (`queue:restart`, o Supervisor os
+   respawna) e o PHP-FPM é recarregado.
+
+Se algo falhar antes da troca do symlink, a release anterior (ou nenhuma, no
+primeiro deploy) continua no ar — basta corrigir e rodar de novo.
+
+Valide no servidor, antes de configurar o restante da stack:
 
 ```bash
-sudo chown -R ubuntu:www-data /var/www/neurabar
-sudo find /var/www/neurabar -type d -exec chmod 750 {} \;
-sudo find /var/www/neurabar -type f -exec chmod 640 {} \;
-sudo chmod 750 /var/www/neurabar/artisan
-
-sudo setfacl -R -m u:ubuntu:rwx,u:www-data:rwx \
-    /var/www/neurabar/storage \
-    /var/www/neurabar/bootstrap/cache \
-    /var/www/neurabar/resources/translations
-sudo setfacl -dR -m u:ubuntu:rwx,u:www-data:rwx \
-    /var/www/neurabar/storage \
-    /var/www/neurabar/bootstrap/cache \
-    /var/www/neurabar/resources/translations
-
-sudo -u www-data touch /var/www/neurabar/resources/translations/.permission-test
-sudo -u www-data rm /var/www/neurabar/resources/translations/.permission-test
-sudo -u www-data test -w /var/www/neurabar/resources/translations/en
+cd /var/www/neurabar/current
+php8.5 artisan about --only=environment
+php8.5 artisan db:show --database=saas
+ls -l /var/www/neurabar/current
+ls -l storage resources/translations   # devem apontar para shared/
 ```
 
-O serviço de tradução cria e edita JSON em `resources/translations`; por isso,
-esse é o único subdiretório de `resources` gravável por `www-data`. As ACLs
-padrão garantem que novos arquivos continuem editáveis pelo PHP-FPM e pelo
-usuário de deploy. Não aplique `777` nem dê escrita ao Nginx sobre todo o
-projeto.
+## 9. Deploy da landing page
 
-## 9. Subir o Soketi em Docker
+A landing page é estática e tem script próprio, com releases e rollback (sem
+build, sem Composer e sem migration). Primeiro crie o diretório base **no
+servidor** (uma única vez). O conteúdo é público, então o Nginx (www-data)
+precisa apenas ler:
 
-Somente o Soketi roda em container. O arquivo `compose.soketi.yaml` fixa a
-plataforma `linux/amd64`, publica a porta apenas em `127.0.0.1:6001` e configura
-reinício automático. PostgreSQL, Redis, Nginx, PHP-FPM, Laravel e workers
-continuam nativos.
+```bash
+sudo install -d -m 755 -o neurabar -g neurabar /var/www/neurabar-lp
+```
 
-A imagem está fixada por digest da variante `linux/amd64`; assim, uma alteração
-na tag remota não modifica produção silenciosamente. Atualizações devem trocar o
-digest no repositório, passar por validação e só então executar `pull` e `up -d`.
+Na sua máquina:
+
+```bash
+scripts/deploy-lp.sh            # publica uma release nova
+scripts/deploy-lp.sh --rollback # volta para a release imediatamente anterior
+```
+
+O script copia `landingpage/` para `/var/www/neurabar-lp/releases/<timestamp>/`,
+torna os arquivos legíveis por todos (estático público), troca o symlink
+`current` só no final e limpa as releases antigas (mantém a atual mais as duas
+anteriores; a apontada por `current` nunca é removida). O symlink é a única
+ativação: não há passo de PHP-FPM nem cache para a LP. No rollback sem release
+anterior, o script falha explicitamente.
+
+Variáveis: `SSH_USER`, `SSH_HOST`, `SSH_PORT` e `REMOTE_BASE_LP` (padrão
+`/var/www/neurabar-lp`); `KEEP_RELEASES` (padrão 3).
+
+## 10. Soketi em Docker
+
+Somente o Soketi roda em container. O arquivo versionado
+`compose.soketi.yaml` (dentro de cada release) fixa a plataforma `linux/amd64`
+(com digest), publica a porta apenas em `127.0.0.1:6001` e configura reinício
+automático. PostgreSQL, Redis, Nginx, PHP-FPM, Laravel e workers continuam
+nativos.
 
 Remova instalações nativas anteriores do Soketi, se existirem:
 
@@ -400,8 +504,8 @@ sudo npm uninstall -g @soketi/soketi || true
 sudo rm -rf /opt/soketi /opt/node-v18.20.8
 ```
 
-Crie o arquivo de credenciais do container. Use exatamente os mesmos valores de
-`PUSHER_APP_ID`, `PUSHER_APP_KEY` e `PUSHER_APP_SECRET` do `.env` Laravel:
+Crie o arquivo de credenciais do container. Use exatamente os mesmos valores
+de `PUSHER_APP_ID`, `PUSHER_APP_KEY` e `PUSHER_APP_SECRET` do `shared/.env`:
 
 ```bash
 sudo mkdir -p /etc/neurabar
@@ -418,13 +522,14 @@ SOKETI_DEFAULT_APP_KEY=SUBSTITUA_PELA_MESMA_PUSHER_APP_KEY
 SOKETI_DEFAULT_APP_SECRET=SUBSTITUA_PELO_MESMO_PUSHER_APP_SECRET
 ```
 
-Proteja as credenciais e suba o container:
+Proteja as credenciais e suba o container. O compose vive dentro da release
+ativa; use sempre o caminho via `current`:
 
 ```bash
 sudo chown root:root /etc/neurabar/soketi.env
 sudo chmod 600 /etc/neurabar/soketi.env
 
-cd /var/www/neurabar
+cd /var/www/neurabar/current
 sudo docker compose -f compose.soketi.yaml pull
 sudo docker compose -f compose.soketi.yaml up -d
 sudo docker compose -f compose.soketi.yaml ps
@@ -443,16 +548,22 @@ sudo ss -lntp | grep ':6001'
 O resultado esperado contém `linux running 0`, e a porta `6001` deve aparecer
 somente em `127.0.0.1`.
 
-## 10. Configurar Supervisor
+A imagem está fixada por digest: uma alteração na tag remota não modifica
+produção silenciosamente. Para atualizar, troque o digest no repositório (a
+próxima release trará o novo `compose.soketi.yaml`) e rode o `pull` + `up -d`
+acima na release ativa. O deploy **não** mexe no Soketi — operação manual
+intencional, para o container não depender do ciclo de releases.
+
+## 11. Configurar Supervisor
 
 Crie `/etc/supervisor/conf.d/neurabar-worker.conf`:
 
 ```ini
 [program:neurabar-worker]
 process_name=%(program_name)s_%(process_num)02d
-directory=/var/www/neurabar
-command=/usr/bin/php8.3 artisan queue:work redis --queue=default,broadcasts,payments --sleep=3 --tries=3 --timeout=120 --max-time=3600
-user=ubuntu
+directory=/var/www/neurabar/current
+command=/usr/bin/php8.5 artisan queue:work redis --queue=default,broadcasts,payments --sleep=3 --tries=3 --timeout=120 --max-time=3600
+user=neurabar
 numprocs=2
 autostart=true
 autorestart=true
@@ -461,11 +572,16 @@ stopasgroup=true
 killasgroup=true
 stopwaitsecs=3600
 redirect_stderr=true
-stdout_logfile=/var/www/neurabar/storage/logs/worker.log
+stdout_logfile=/var/www/neurabar/shared/storage/logs/worker.log
 stdout_logfile_maxbytes=20MB
 stdout_logfile_backups=5
 environment=APP_ENV="production"
 ```
+
+O `directory` aponta para o symlink `current`: quando o Supervisor respawna um
+worker (automaticamente após o `queue:restart` do deploy), o processo nasce
+na release nova. O log fica no storage compartilhado para sobreviver às
+releases.
 
 `REDIS_QUEUE_RETRY_AFTER=180` deve ser maior que `--timeout=120`, evitando que
 um job ainda em execução seja liberado duas vezes.
@@ -475,26 +591,24 @@ sudo supervisorctl reread
 sudo supervisorctl update
 sudo supervisorctl restart neurabar-worker:*
 sudo supervisorctl status
-sudo ss -lntp | grep ':6001'
 ```
 
-Os workers devem estar `RUNNING`; o Soketi é gerenciado pelo Docker e deve ouvir
-apenas no loopback.
+Os workers devem estar `RUNNING`.
 
-## 11. Configurar o scheduler
+## 12. Configurar o scheduler
 
-Abra `sudo crontab -u ubuntu -e` e adicione uma única entrada:
+Abra `sudo crontab -u neurabar -e` e adicione uma única entrada:
 
 ```cron
-* * * * * cd /var/www/neurabar && /usr/bin/php8.3 artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /var/www/neurabar/current && /usr/bin/php8.5 artisan schedule:run >> /dev/null 2>&1
 ```
 
 ```bash
-cd /var/www/neurabar
-php artisan schedule:list
+cd /var/www/neurabar/current
+php8.5 artisan schedule:list
 ```
 
-## 12. Nginx inicial e certificado
+## 13. Nginx inicial e certificado
 
 Primeiro use HTTP para emitir o certificado sem referenciar arquivos TLS que
 ainda não existem:
@@ -510,7 +624,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name neurabar.com www.neurabar.com;
-    root /var/www/neurabar/landingpage;
+    root /var/www/neurabar-lp/current;
     index index.html;
 
     location ^~ /.well-known/acme-challenge/ {
@@ -526,7 +640,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name app.neurabar.com;
-    root /var/www/neurabar/public;
+    root /var/www/neurabar/current/public;
     index index.php;
 
     location ^~ /.well-known/acme-challenge/ {
@@ -539,7 +653,7 @@ server {
 
     location ~ \.php$ {
         include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     }
 
     location ~ /\. {
@@ -581,7 +695,7 @@ No Ubuntu 24.04, o pacote fornece `options-ssl-nginx.conf`, mas não inclui
 `ssl-dhparams.pem`. A geração pode levar alguns minutos e só precisa ser feita
 se o arquivo ainda não existir.
 
-## 13. Configuração final completa do Nginx
+## 14. Configuração final completa do Nginx
 
 Antes de ativar o virtual host, ajuste os limites globais em
 `/etc/nginx/nginx.conf`. Preserve os demais includes e blocos existentes:
@@ -637,7 +751,7 @@ server {
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
-    root /var/www/neurabar/landingpage;
+    root /var/www/neurabar-lp/current;
     index index.html;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -661,7 +775,7 @@ server {
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
-    root /var/www/neurabar/public;
+    root /var/www/neurabar/current/public;
     index index.php;
     client_max_body_size 20m;
     add_header X-Content-Type-Options "nosniff" always;
@@ -687,7 +801,7 @@ server {
 
     location ~ \.php$ {
         include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
         fastcgi_read_timeout 120s;
     }
 
@@ -717,13 +831,13 @@ sudo certbot renew --dry-run
 systemctl list-timers certbot.timer
 ```
 
-## 14. Validação do primeiro deploy
+## 15. Validação do primeiro deploy
 
 ```bash
-cd /var/www/neurabar
-php artisan about --only=environment
-php artisan db:show --database=saas
-php artisan schedule:list
+cd /var/www/neurabar/current
+php8.5 artisan about --only=environment
+php8.5 artisan db:show --database=saas
+php8.5 artisan schedule:list
 sudo supervisorctl status
 sudo nginx -t
 curl -fsS https://app.neurabar.com/up
@@ -735,74 +849,64 @@ O endpoint `/up` deve retornar HTTP `200`. Valide também login e sessão, asset
 sem 404, um evento WebSocket, um job de fila, e-mail e integrações externas.
 
 ```bash
-tail -f /var/www/neurabar/storage/logs/laravel.log
-tail -f /var/www/neurabar/storage/logs/worker.log
-sudo docker compose -f /var/www/neurabar/compose.soketi.yaml logs -f soketi
-sudo journalctl -u nginx -u php8.3-fpm -u postgresql -u redis-server -f
+tail -f /var/www/neurabar/shared/storage/logs/laravel.log
+tail -f /var/www/neurabar/shared/storage/logs/worker.log
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml logs -f soketi
+sudo journalctl -u nginx -u php8.5-fpm -u postgresql -u redis-server -f
 ```
 
-## 15. Deploy de novas versões
+## 16. Deploys seguintes e rollback
 
-O script `scripts/deploy-app.sh` automatiza o deploy do backend via SSH e rsync.
-Ele preserva `.env`, `storage`, `bootstrap/cache`, `vendor` e `public/build`,
-além de `resources/translations`, que contém dados mutáveis em produção. Ele
-executa Composer e migrations no servidor, reconstrói os caches, reinicia os
-workers e recarrega o PHP-FPM. O primeiro envio sincroniza os JSON iniciais e
-aplica as ACLs; deploys recorrentes não sobrescrevem traduções editadas pela
-aplicação.
-
-Como `public/build` é implantado separadamente, execute os scripts nesta ordem:
+Rode **na sua máquina**, a partir da branch `main`:
 
 ```bash
-scripts/deploy-assets.sh
-scripts/deploy-app.sh
+scripts/deploy.sh                  # deploy completo (build local + rsync)
+scripts/deploy.sh --skip-front     # pula o build local do frontend
+scripts/deploy.sh --rollback       # volta para a release imediatamente anterior
+
+scripts/deploy-lp.sh               # landing page: release nova
+scripts/deploy-lp.sh --rollback    # landing page: release anterior
 ```
 
-Os padrões podem ser sobrescritos quando necessário:
+O health check do deploy da aplicação roda por padrão contra
+`https://app.neurabar.com/up` e falha o deploy (com a sugestão de rollback) se
+a aplicação não responder. Os padrões podem ser sobrescritos:
 
 ```bash
-REMOTE_HOST=neurabar \
-REMOTE_PATH=/var/www/neurabar \
+SSH_HOST=neurabar \
+KEEP_RELEASES=3 \
 HEALTHCHECK_URL=https://app.neurabar.com/up \
-scripts/deploy-app.sh
+scripts/deploy.sh
 ```
 
-O usuário SSH precisa escrever em `/var/www/neurabar` e executar
-`systemctl reload php8.3-fpm` via `sudo` sem prompt. Faça backup antes de
-migrations destrutivas.
+Deploys recorrentes **não sobrescrevem** as traduções editadas pela aplicação:
+`shared/translations` só é semeado quando está vazio (primeiro deploy).
 
-Para executar o mesmo procedimento manualmente:
+O rollback da aplicação troca `current` para a release imediatamente anterior,
+limpa os caches (`optimize:clear`, inclusive views compiladas no storage
+compartilhado), reinicia os workers (`queue:restart`) e recarrega o PHP-FPM. O
+Soketi não é tocado. A release restaurada lê o `.env` atual do `shared/` — se
+o `.env` mudou desde então, o comportamento volta no código, não na
+configuração. O rollback da landing page apenas troca o symlink.
+
+Faça backup antes de migrations destrutivas. Não execute Composer, NPM ou
+Artisan como `root` no servidor; o deploy roda como o usuário `neurabar`.
+
+Limpeza automática: cada deploy mantém a release atual mais as duas anteriores
+(`KEEP_RELEASES=3`). Para remover releases manualmente, apague apenas
+diretórios em `releases/` que não sejam o alvo de `current`:
 
 ```bash
-cd /var/www/neurabar
-php artisan down --retry=60
-git pull --ff-only origin main
-
-composer install \
-    --no-dev --prefer-dist --optimize-autoloader --no-interaction
-npm ci
-npm run build
-
-php artisan db:migrate-all --force
-php artisan optimize
-php artisan view:cache
-sudo supervisorctl restart neurabar-worker:*
-sudo docker compose -f compose.soketi.yaml up -d
-sudo systemctl reload php8.3-fpm
-php artisan up
-curl -fsS https://app.neurabar.com/up
+readlink -f /var/www/neurabar/current    # qual release da aplicação está ativa
+readlink -f /var/www/neurabar-lp/current # qual release da landing page está ativa
 ```
 
-Se o deploy chega por `git push env_prod`, o hook deve executar essa sequência
-após atualizar a working tree. Não execute Composer, NPM ou Artisan como `root`
-e não grave segredos no hook.
-
-## 16. Backup e operação
+## 17. Backup e operação
 
 Exemplo de backup manual:
 
 ```bash
-sudo install -d -o ubuntu -g ubuntu -m 700 /var/backups/neurabar
+sudo install -d -o root -g root -m 700 /var/backups/neurabar
 cd /var/backups/neurabar
 DATE="$(date +%F-%H%M%S)"
 
@@ -814,37 +918,45 @@ PGPASSWORD='SENHA' pg_dump -h 127.0.0.1 -U neurabar -Fc operation_default_2 \
     > "operation_default_2-${DATE}.dump"
 ```
 
-Prefira `~/.pgpass` com permissão `600` para automação. Envie os backups para
-outro servidor ou object storage e teste periodicamente a restauração.
+Prefira `~/.pgpass` com permissão `600` para automação. Inclua no backup
+também `/var/www/neurabar/shared/.env` e `/etc/neurabar/soketi.env`. Envie os
+backups para outro servidor ou object storage e teste periodicamente a
+restauração.
 
 ```bash
 # Estado
-sudo systemctl status nginx php8.3-fpm postgresql redis-server supervisor docker
+sudo systemctl status nginx php8.5-fpm postgresql redis-server supervisor docker
 sudo supervisorctl status
 
 # Soketi
+cd /var/www/neurabar/current
 sudo docker compose -f compose.soketi.yaml ps
 sudo docker compose -f compose.soketi.yaml logs --tail=100 soketi
 sudo docker compose -f compose.soketi.yaml pull
 sudo docker compose -f compose.soketi.yaml up -d
 
 # Workers, falhas e caches
-php artisan queue:restart
-php artisan queue:failed
-php artisan optimize:clear
-php artisan optimize
-php artisan view:cache
+cd /var/www/neurabar/current
+php8.5 artisan queue:restart
+php8.5 artisan queue:failed
+php8.5 artisan optimize:clear
+php8.5 artisan optimize --except=views
 ```
 
-## 17. Critérios de conclusão
+## 18. Critérios de conclusão
 
 - Serviços iniciam automaticamente após reboot.
 - PostgreSQL, Redis e a porta publicada do Soketi escutam somente no loopback.
+- `releases/`, `shared/` e `current` existem em `/var/www/neurabar` e em
+  `/var/www/neurabar-lp`; os dois `current` apontam para a última release
+  ativada; `shared/.env` tem permissão `640 neurabar:www-data`.
 - Os três databases estão migrados e possuem backup restaurável.
-- Workers `default`, `broadcasts` e `payments` estão `RUNNING`.
-- Scheduler consta no crontab de `ubuntu` e em `schedule:list`.
+- Workers `default`, `broadcasts` e `payments` estão `RUNNING` em PHP 8.5.
+- Scheduler consta no crontab de `neurabar` e em `schedule:list`.
 - `https://app.neurabar.com/up` retorna `200`.
 - Landing page responde no domínio raiz e no `www`.
 - WebSocket conecta por `wss://app.neurabar.com/app/...`.
 - Certbot renova os certificados sem erro.
+- `scripts/deploy.sh --rollback` e `scripts/deploy-lp.sh --rollback` voltam as
+  releases sem intervenção manual.
 - Nenhum segredo está versionado e nenhuma porta interna está pública.

@@ -24,19 +24,18 @@ use App\Models\Tenant\VenuePlanAssignment;
 use App\Models\Tenant\VenueSubscription;
 use App\Models\Tenant\VenueUsageRecord;
 use App\Services\Billing\SubscriptionCalculator;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class SubscriptionCalculatorTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshAllDatabases;
 
     private SubscriptionCalculator $calculator;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->artisan('db:migrate-all --fresh --force');
         $this->calculator = new SubscriptionCalculator;
     }
 

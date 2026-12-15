@@ -13,10 +13,13 @@ use App\Models\Tenant\Venue;
 use App\Models\Tenant\VenueInvoice;
 use App\Models\Tenant\VenueSubscription;
 use Carbon\Carbon;
+use Tests\RefreshAllDatabases;
 use Tests\TestCase;
 
 class SuspendOverdueSubscriptionsJobTest extends TestCase
 {
+    use RefreshAllDatabases;
+
     public function test_it_suspends_corporation_past_due_after_grace_period(): void
     {
         $subscription = CorporationSubscription::factory()->create([
