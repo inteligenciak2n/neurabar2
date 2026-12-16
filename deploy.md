@@ -1,7 +1,7 @@
 # Deploy do NeuraBar em produção
 
 O runbook completo de implantação e operação em produção (EC2 AWS, Ubuntu
-24.04, stack nativa com PHP 8.5 e Soketi em Docker) está em:
+26.04, stack nativa com PHP 8.5 e Soketi em Docker) está em:
 
 - **`docs/implantacao-ec2.md`** — passo a passo da instalação, primeiro deploy,
   Soketi, Supervisor, Nginx/TLS, deploys seguintes, rollback, backup e

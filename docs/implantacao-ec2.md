@@ -1,6 +1,6 @@
-# Runbook — Implantação em EC2 (Ubuntu 24.04, stack nativa + Soketi em Docker)
+# Runbook — Implantação em EC2 (Ubuntu 26.04, stack nativa + Soketi em Docker)
 
-> Implantação do NeuraBar em uma EC2 AWS com Ubuntu 24.04 LTS rodando a stack
+> Implantação do NeuraBar em uma EC2 AWS com Ubuntu 26.04 LTS rodando a stack
 > **nativamente** (sem Docker para a aplicação): PHP-FPM 8.5 + Nginx +
 > PostgreSQL + Redis + Supervisor. A única exceção é o **Soketi** (WebSocket),
 > que permanece em container pela facilidade de instalação e execução. O
@@ -33,7 +33,7 @@ Pré-requisitos locais (máquina de deploy): `rsync`, `ssh`, `curl` e Node
 
 1. **EC2** x86_64 (recomendado: `t3.large`, 2 vCPU/8 GB; `t3.medium` serve para
    beta) — PHP-FPM, Postgres, Redis, 2 workers de fila e o container do Soketi.
-   Disco EBS `gp3` 30 GB. Ubuntu **24.04 LTS**.
+   Disco EBS `gp3` 30 GB. Ubuntu **26.04 LTS**.
 2. **Elastic IP** associado à instância (IP estável para DNS e firewall).
 3. **Security Group**: entrada `22` (somente o seu IP), `80`/`443` (0.0.0.0).
    **Não** abrir 5432, 6379 nem 6001 — todos escutam só em `127.0.0.1`.
@@ -82,26 +82,30 @@ uname -m   # deve imprimir x86_64
 
 ## 3. Stack do SO (PHP 8.5, Composer, Nginx, Postgres, Redis, Supervisor, Docker)
 
-O Ubuntu 24.04 **não fornece PHP 8.5** no repositório oficial: use o PPA do
-Ondřej. A aplicação declara compatibilidade com PHP `^8.2`, e o 8.5 está dentro
-dessa faixa. O servidor **não precisa de Node.js** (o build do Vite é local).
+O Ubuntu 26.04 já fornece **PHP 8.5 no repositório oficial** — não é
+necessário PPA. A aplicação declara compatibilidade com PHP `^8.2`, e o 8.5
+está dentro dessa faixa. O servidor **não precisa de Node.js** (o build do
+Vite é local).
 
 ```bash
-sudo add-apt-repository -y ppa:ondrej/php
 sudo apt update
 sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
 sudo apt install -y \
     ca-certificates curl git unzip rsync \
-    nginx postgresql postgresql-contrib redis-server supervisor \
+    nginx postgresql redis-server supervisor \
     docker.io docker-compose-v2 \
     certbot python3-certbot-nginx \
     php8.5-fpm php8.5-cli php8.5-common php8.5-pgsql \
     php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip \
-    php8.5-bcmath php8.5-gd php8.5-intl php8.5-redis \
-    php8.5-opcache
+    php8.5-bcmath php8.5-gd php8.5-intl php8.5-redis
 
-php8.5 -m | grep -E 'pdo_pgsql|redis|gd|bcmath|intl|zip|mbstring'
+php8.5 -m | grep -E 'pdo_pgsql|redis|gd|bcmath|intl|zip|mbstring|opcache'
 ```
+
+> No Ubuntu 26.04 **não existe** o pacote `php8.5-opcache`: o OPcache é
+> embutido no PHP 8.5 do Ubuntu (basta confirmar que `opcache` aparece no
+> `php8.5 -m`). Também não use `ppa:ondrej/php` — o PPA publica pacotes apenas
+> para 22.04/24.04.
 
 Instale o Composer validando o instalador:
 
@@ -178,7 +182,7 @@ sudo -u postgres psql
 Substitua a senha e execute:
 
 ```sql
-CREATE ROLE neurabar LOGIN CREATEDB PASSWORD 'SUBSTITUA_POR_UMA_SENHA_FORTE';
+CREATE ROLE neurabar LOGIN CREATEDB PASSWORD 'SUBSTITUA_POR_UMA_SENHA_DB_FORTE';
 CREATE DATABASE laravel_saas OWNER neurabar ENCODING 'UTF8';
 CREATE DATABASE operation_default_1 OWNER neurabar ENCODING 'UTF8';
 CREATE DATABASE operation_default_2 OWNER neurabar ENCODING 'UTF8';
@@ -986,11 +990,11 @@ php8.5 artisan optimize --except=views
 
 | Peça | Versão | Fonte |
 |---|---|---|
-| Ubuntu | 24.04 LTS | AMI oficial |
-| PHP | 8.5 | PPA `ondrej/php` |
-| PostgreSQL | 16 | repositório do Ubuntu |
-| Redis | 7.x | repositório do Ubuntu |
-| Nginx | 1.24+ | repositório do Ubuntu |
+| Ubuntu | 26.04 LTS | AMI oficial |
+| PHP | 8.5 (opcache embutido) | repositório oficial do Ubuntu |
+| PostgreSQL | 18 | repositório do Ubuntu |
+| Redis | 8.x | repositório do Ubuntu |
+| Nginx | 1.28+ | repositório do Ubuntu |
 | Docker + Compose v2 | docker.io + docker-compose-v2 | repositório do Ubuntu |
 | Soketi | `latest-16-alpine` fixada por digest | `compose.soketi.yaml` (versionado) |
 | Node (local) | v22.15.0 | `.nvmrc` na raiz do repositório |
