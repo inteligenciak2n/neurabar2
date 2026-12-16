@@ -25,6 +25,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
  *
  * Testes que não tocam banco (ex.: circuit breaker com Http::fake,
  * controller de traduções com diretório temporário) podem seguir sem trait.
+ *
+ * ATENÇÃO: não rode a suíte em paralelo (duas execuções simultâneas) contra
+ * os mesmos bancos de teste. Cada processo roda db:migrate-all --fresh uma
+ * vez no início; o DROP/re-migração de um processo derruba as tabelas do
+ * outro no meio da execução, gerando falhas transitórias (ex.: coluna
+ * "preferred_phone_hand" inexistente).
  */
 trait RefreshAllDatabases
 {
