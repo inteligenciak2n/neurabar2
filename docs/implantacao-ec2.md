@@ -306,7 +306,7 @@ sudo visudo -c
 ```
 
 Não conceda Docker ao usuário de deploy: `docker compose` equivale a root, e o
-deploy não precisa dele (o Soketi é operado manualmente, seção 8).
+deploy não precisa dele (o Soketi é operado manualmente, seção 9).
 
 ---
 
@@ -389,7 +389,7 @@ sudo chmod 640 /var/www/neurabar/shared/.env
 
 > As variáveis `VITE_*` (por exemplo `VITE_PUSHER_HOST=app.neurabar.com`,
 > `VITE_PUSHER_PORT=443`, `VITE_PUSHER_SCHEME=https`) entram no bundle **no
-> build local** e vêm do `.env.production` da máquina de deploy (seção 9),
+> build local** e vêm do `.env.production` da máquina de deploy (seção 8),
 > não do `.env` do servidor.
 
 Não altere a `APP_KEY` depois que houver dados: isso invalida sessões e dados
@@ -397,12 +397,79 @@ criptografados existentes.
 
 ---
 
-## 8. Soketi em Docker
+## 8. Primeiro deploy (aplicação)
+
+Na sua máquina (não no servidor), confirme os pré-requisitos do build:
+
+- Node.js **v22.15.0** e `npm` instalados. O repositório traz `.nvmrc` com a
+  versão exata — com `nvm`, rode `nvm use` na raiz do repositório; o
+  `scripts/deploy.sh` recusa build com outra versão de Node;
+- o arquivo `.env.production` existe na raiz do repositório local com os
+  valores de produção (`VITE_PUSHER_HOST=app.neurabar.com`,
+  `VITE_PUSHER_PORT=443`, `VITE_PUSHER_SCHEME=https`, `VITE_PUSHER_APP_KEY`,
+  `VITE_PUSHER_APP_CLUSTER`); o Vite o carrega automaticamente em modo
+  production;
+- acesso SSH ao host `neurabar` (seção 6);
+- `rsync` e `curl` instalados.
+
+
+
+
+O primeiro deploy é o próprio `scripts/deploy.sh` — ele faz build local,
+rsync, Composer, links de `shared/`, migrations, caches e a ativação do
+symlink `current`. Como o Nginx/TLS ainda não existem, desative o health check
+desta execução:
+
+```bash
+cd <seu-checkout-do-repositório>
+HEALTHCHECK_URL= scripts/deploy.sh
+```
+
+O que acontece nesta ordem:
+
+1. **Local:** build do Vite (`npm ci --ignore-scripts && npm run build`),
+   gerando `public/build` com as variáveis de produção.
+2. **rsync** do código para `/var/www/neurabar/releases/<timestamp>/`,
+   excluindo `node_modules`, `vendor`, `storage`, `.env*`, `tests`,
+   `bootstrap/cache`, `docs`, a `landingpage` (tem deploy próprio, seção 10),
+   arquivos Docker e similares. Sobem apenas código + assets compilados (o
+   `public/build` recém-gerado inclusive).
+3. **Na EC2:** `composer install --no-dev --optimize-autoloader`; links de
+   `shared/.env`, `shared/storage` e `shared/translations` (no primeiro
+   deploy, as traduções versionadas são copiadas para `shared/` — deploys
+   seguintes não sobrescrevem o que a aplicação editou); permissões do grupo
+   `www-data`; `storage:link` e `assets:link`; `db:migrate-all --force`
+   (banco central saas + bancos operacionais); `config:cache`, `route:cache`
+   e `event:cache` (views são compiladas sob demanda, para nunca vazar views
+   de uma release na outra via storage compartilhado).
+4. **Ativação:** o symlink `current` só é trocado no final, em caso de
+   sucesso; em seguida os workers reiniciam (`queue:restart`, o Supervisor os
+   respawna) e o PHP-FPM é recarregado.
+
+Se algo falhar antes da troca do symlink, a release anterior (ou nenhuma, no
+primeiro deploy) continua no ar — basta corrigir e rodar de novo.
+
+Valide no servidor, antes de configurar o restante da stack:
+
+```bash
+cd /var/www/neurabar/current
+php8.5 artisan about --only=environment
+php8.5 artisan db:show --database=saas
+ls -l /var/www/neurabar/current
+ls -l storage resources/translations   # devem apontar para shared/
+```
+
+---
+
+## 9. Soketi em Docker
 
 Somente o Soketi roda em container. O arquivo versionado `compose.soketi.yaml`
 (dentro de cada release) fixa a plataforma `linux/amd64` (com digest), publica
 a porta apenas em `127.0.0.1:6001` e configura reinício automático. PostgreSQL,
 Redis, Nginx, PHP-FPM, Laravel e workers continuam nativos.
+
+> Rode esta seção **após** o primeiro deploy (seção 8), que cria a primeira
+> release e o symlink `current` — o compose vive dentro da release ativa.
 
 Remova instalações nativas anteriores do Soketi, se existirem:
 
@@ -464,67 +531,6 @@ produção silenciosamente. Para atualizar, troque o digest no repositório (a
 próxima release trará o novo `compose.soketi.yaml`) e rode o `pull` + `up -d`
 acima na release ativa. O deploy **não** mexe no Soketi — operação manual
 intencional, para o container não depender do ciclo de releases.
-
----
-
-## 9. Primeiro deploy (aplicação)
-
-Na sua máquina (não no servidor), confirme os pré-requisitos do build:
-
-- Node.js **v22.15.0** e `npm` instalados. O repositório traz `.nvmrc` com a
-  versão exata — com `nvm`, rode `nvm use` na raiz do repositório; o
-  `scripts/deploy.sh` recusa build com outra versão de Node;
-- o arquivo `.env.production` existe na raiz do repositório local com os
-  valores de produção (`VITE_PUSHER_HOST=app.neurabar.com`,
-  `VITE_PUSHER_PORT=443`, `VITE_PUSHER_SCHEME=https`, `VITE_PUSHER_APP_KEY`,
-  `VITE_PUSHER_APP_CLUSTER`); o Vite o carrega automaticamente em modo
-  production;
-- acesso SSH ao host `neurabar` (seção 6);
-- `rsync` e `curl` instalados.
-
-O primeiro deploy é o próprio `scripts/deploy.sh` — ele faz build local,
-rsync, Composer, links de `shared/`, migrations, caches e a ativação do
-symlink `current`. Como o Nginx/TLS ainda não existem, desative o health check
-desta execução:
-
-```bash
-cd <seu-checkout-do-repositório>
-HEALTHCHECK_URL= scripts/deploy.sh
-```
-
-O que acontece nesta ordem:
-
-1. **Local:** build do Vite (`npm ci --ignore-scripts && npm run build`),
-   gerando `public/build` com as variáveis de produção.
-2. **rsync** do código para `/var/www/neurabar/releases/<timestamp>/`,
-   excluindo `node_modules`, `vendor`, `storage`, `.env*`, `tests`,
-   `bootstrap/cache`, `docs`, a `landingpage` (tem deploy próprio, seção 10),
-   arquivos Docker e similares. Sobem apenas código + assets compilados (o
-   `public/build` recém-gerado inclusive).
-3. **Na EC2:** `composer install --no-dev --optimize-autoloader`; links de
-   `shared/.env`, `shared/storage` e `shared/translations` (no primeiro
-   deploy, as traduções versionadas são copiadas para `shared/` — deploys
-   seguintes não sobrescrevem o que a aplicação editou); permissões do grupo
-   `www-data`; `storage:link` e `assets:link`; `db:migrate-all --force`
-   (banco central saas + bancos operacionais); `config:cache`, `route:cache`
-   e `event:cache` (views são compiladas sob demanda, para nunca vazar views
-   de uma release na outra via storage compartilhado).
-4. **Ativação:** o symlink `current` só é trocado no final, em caso de
-   sucesso; em seguida os workers reiniciam (`queue:restart`, o Supervisor os
-   respawna) e o PHP-FPM é recarregado.
-
-Se algo falhar antes da troca do symlink, a release anterior (ou nenhuma, no
-primeiro deploy) continua no ar — basta corrigir e rodar de novo.
-
-Valide no servidor, antes de configurar o restante da stack:
-
-```bash
-cd /var/www/neurabar/current
-php8.5 artisan about --only=environment
-php8.5 artisan db:show --database=saas
-ls -l /var/www/neurabar/current
-ls -l storage resources/translations   # devem apontar para shared/
-```
 
 ---
 

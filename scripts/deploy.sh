@@ -29,7 +29,7 @@ set -euo pipefail
 
 # ---------------- configuração ----------------
 SSH_USER="${SSH_USER:-neurabar}"
-SSH_HOST="${SSH_HOST:-neurabar}"
+SSH_HOST="${SSH_HOST:-neurabar-deploy}"
 SSH_PORT="${SSH_PORT:-22}"
 REMOTE_BASE="${REMOTE_BASE:-/var/www/neurabar}"
 KEEP_RELEASES="${KEEP_RELEASES:-3}"
