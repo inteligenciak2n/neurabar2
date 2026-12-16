@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\CreateNewUserPlatform;
+use App\Actions\Fortify\CreateUserOwnerDefinitions;
 use App\Enums\ProfileEnum;
 use Illuminate\Database\Seeder;
 
@@ -34,7 +35,7 @@ class DatabaseSeeder extends Seeder
 
         if(! app()->environment('production')) {
             $action = new CreateNewUser;
-            $action->create([
+            $user = $action->create([
                 'name' => 'Jose Owner',
                 'email' => 'jose.owner@test.com',
                 'password' => '@belha22',
@@ -43,6 +44,12 @@ class DatabaseSeeder extends Seeder
                 'profile' => ProfileEnum::Client->value,
                 'active' => true,
             ]);
+
+            $actionOwner = new CreateUserOwnerDefinitions;
+            $actionOwner->handle($user);
+
+            $user->email_verified_at = now();
+            $user->save();
         }
             
     }
