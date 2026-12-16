@@ -255,6 +255,11 @@ sudo mkdir -p /var/www/neurabar/shared/storage/framework/{cache/data,sessions,vi
 sudo mkdir -p /var/www/neurabar/shared/storage/{logs,app/private,app/public}
 sudo mkdir -p /var/www/neurabar/shared/translations
 
+# O PHP-FPM (www-data) precisa ATRAVESSAR o home para servir
+# current/public/index.php: grupo www-data no home, sem direito de listar (710)
+sudo chown neurabar:www-data /var/www/neurabar
+sudo chmod 710 /var/www/neurabar
+
 sudo chown -R neurabar:neurabar /var/www/neurabar/releases
 sudo chown -R neurabar:www-data /var/www/neurabar/shared
 sudo chmod -R ug+rwX,g+s /var/www/neurabar/shared
@@ -294,6 +299,17 @@ Host neurabar
     Port 22
     IdentityFile ~/.ssh/id_ed25519
 ```
+
+Os comandos das seções seguintes assumem o usuário `neurabar`. Duas formas de
+executá-los no servidor:
+
+- **SSH como `neurabar`** (recomendado): `ssh neurabar` e os `cd`/`php8.5
+  artisan` funcionam normalmente;
+- **a partir do usuário admin** (`ubuntu`): `sudo -u neurabar -s` (abre um
+  shell como `neurabar`) ou um comando avulso com
+  `sudo -u neurabar bash -c 'cd /var/www/neurabar/current && ...'`.
+  `sudo cd` **não existe** (`cd` é builtin do shell), e o home
+  `/var/www/neurabar` é `710` — o admin não o atravessa sem `sudo -u`.
 
 Sudo mínimo: o deploy só precisa recarregar o PHP-FPM. Crie
 `/etc/sudoers.d/neurabar-deploy`:
@@ -470,6 +486,12 @@ Redis, Nginx, PHP-FPM, Laravel e workers continuam nativos.
 
 > Rode esta seção **após** o primeiro deploy (seção 8), que cria a primeira
 > release e o symlink `current` — o compose vive dentro da release ativa.
+>
+> **Quem executa**: os comandos com `sudo docker`/`sudo nano` abaixo são do
+> **usuário admin** (`ubuntu`), não do `neurabar` — o usuário de deploy
+> intencionalmente não tem sudo para Docker (seção 6). Como o home da
+> aplicação é `710`, use sempre o **caminho absoluto** do compose: o `sudo`
+> roda como root e atravessa o diretório sem depender de `cd`.
 
 Remova instalações nativas anteriores do Soketi, se existirem:
 
@@ -501,23 +523,22 @@ SOKETI_DEFAULT_APP_SECRET=SUBSTITUA_PELO_MESMO_PUSHER_APP_SECRET
 ```
 
 Proteja as credenciais e suba o container. O compose vive dentro da release
-ativa; use sempre o caminho via `current`:
+ativa; use sempre o caminho via `current` (absoluto):
 
 ```bash
 sudo chown root:root /etc/neurabar/soketi.env
 sudo chmod 600 /etc/neurabar/soketi.env
 
-cd /var/www/neurabar/current
-sudo docker compose -f compose.soketi.yaml pull
-sudo docker compose -f compose.soketi.yaml up -d
-sudo docker compose -f compose.soketi.yaml ps
-sudo docker compose -f compose.soketi.yaml logs --tail=100 soketi
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml pull
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml up -d
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml ps
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml logs --tail=100 soketi
 ```
 
 Confirme a arquitetura do container e o bind local:
 
 ```bash
-SOKETI_CONTAINER="$(sudo docker compose -f compose.soketi.yaml ps -q soketi)"
+SOKETI_CONTAINER="$(sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml ps -q soketi)"
 sudo docker inspect "$SOKETI_CONTAINER" \
     --format '{{.Platform}} {{.State.Status}} {{.RestartCount}}'
 sudo ss -lntp | grep ':6001'
@@ -609,8 +630,7 @@ Abra `sudo crontab -u neurabar -e` e adicione uma única entrada:
 ```
 
 ```bash
-cd /var/www/neurabar/current
-php8.5 artisan schedule:list
+sudo -u neurabar bash -c 'cd /var/www/neurabar/current && php8.5 artisan schedule:list'
 ```
 
 ---
@@ -688,7 +708,7 @@ os parâmetros Diffie-Hellman localmente:
 
 ```bash
 CERTBOT_OPTIONS_SOURCE="$(dpkg -L python3-certbot-nginx | grep '/options-ssl-nginx.conf$' | head -n 1)"
-test -n "$CERTBOT_OPTIONS_SOURCE" && test -f "$CERTBOT_OPTIONS_SOURCE"
+test -n "$CERTBOT_OPTIONS_SOURCE" && test -f "$CERTBOT_OPTIONS_SOURCE" && echo "ok"
 
 sudo install -o root -g root -m 644 "$CERTBOT_OPTIONS_SOURCE" /etc/letsencrypt/options-ssl-nginx.conf
 if ! sudo test -s /etc/letsencrypt/ssl-dhparams.pem; then
@@ -716,14 +736,19 @@ events {
 }
 ```
 
-Valide também o limite efetivo do processo após recarregar o Nginx:
+Valide também o limite efetivo de um **worker** após recarregar o Nginx (o
+master herda o limite do systemd; o `worker_rlimit_nofile` vale para os
+workers):
 
 ```bash
 sudo nginx -t
 sudo systemctl reload nginx
-NGINX_PID="$(cat /run/nginx.pid)"
-grep 'Max open files' "/proc/${NGINX_PID}/limits"
+NGINX_MASTER="$(cat /run/nginx.pid)"
+WORKER="$(pgrep -P "${NGINX_MASTER}" | head -n 1)"
+grep 'Max open files' "/proc/${WORKER}/limits"
 ```
+
+O soft limit do worker deve ser `65535`.
 
 Substitua todo `/etc/nginx/sites-available/neurabar` por:
 
@@ -748,8 +773,9 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name neurabar.com www.neurabar.com;
 
     ssl_certificate /etc/letsencrypt/live/neurabar.com/fullchain.pem;
@@ -772,8 +798,9 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name app.neurabar.com;
 
     ssl_certificate /etc/letsencrypt/live/neurabar.com/fullchain.pem;
@@ -823,14 +850,18 @@ server {
 }
 ```
 
+> Nginx ≥ 1.25 (o Ubuntu 26.04 traz o 1.28) deprecou `listen ... http2`: use a
+> diretiva `http2 on;` separada. O formato antigo funciona, mas emite warning
+> no `nginx -t`.
+
 Antes de testar o Nginx, confirme que todos os arquivos referenciados pelo
 virtual host existem:
 
 ```bash
-sudo test -f /etc/letsencrypt/live/neurabar.com/fullchain.pem
-sudo test -f /etc/letsencrypt/live/neurabar.com/privkey.pem
-sudo test -f /etc/letsencrypt/options-ssl-nginx.conf
-sudo test -f /etc/letsencrypt/ssl-dhparams.pem
+sudo test -f /etc/letsencrypt/live/neurabar.com/fullchain.pem && echo "ok"
+sudo test -f /etc/letsencrypt/live/neurabar.com/privkey.pem && echo "ok"
+sudo test -f /etc/letsencrypt/options-ssl-nginx.conf && echo "ok"
+sudo test -f /etc/letsencrypt/ssl-dhparams.pem && echo "ok"
 sudo nginx -t
 sudo systemctl reload nginx
 sudo certbot renew --dry-run
@@ -841,11 +872,18 @@ systemctl list-timers certbot.timer
 
 ## 14. Validação do primeiro deploy
 
+Como usuário de deploy (`ssh neurabar`), os comandos artisan:
+
 ```bash
 cd /var/www/neurabar/current
 php8.5 artisan about --only=environment
 php8.5 artisan db:show --database=saas
 php8.5 artisan schedule:list
+```
+
+Como usuário admin (`ubuntu`), os serviços e o HTTP:
+
+```bash
 sudo supervisorctl status
 sudo nginx -t
 curl -fsS https://app.neurabar.com/up
@@ -856,9 +894,11 @@ curl -fsSI https://www.neurabar.com
 O endpoint `/up` deve retornar HTTP `200`. Valide também login e sessão, assets
 sem 404, um evento WebSocket, um job de fila, e-mail e integrações externas.
 
+Logs (admin):
+
 ```bash
-tail -f /var/www/neurabar/shared/storage/logs/laravel.log
-tail -f /var/www/neurabar/shared/storage/logs/worker.log
+sudo tail -f /var/www/neurabar/shared/storage/logs/laravel.log
+sudo tail -f /var/www/neurabar/shared/storage/logs/worker.log
 sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml logs -f soketi
 sudo journalctl -u nginx -u php8.5-fpm -u postgresql -u redis-server -f
 ```
@@ -952,19 +992,17 @@ para outro servidor ou object storage e teste periodicamente a restauração.
 sudo systemctl status nginx php8.5-fpm postgresql redis-server supervisor docker
 sudo supervisorctl status
 
-# Soketi
-cd /var/www/neurabar/current
-sudo docker compose -f compose.soketi.yaml ps
-sudo docker compose -f compose.soketi.yaml logs --tail=100 soketi
-sudo docker compose -f compose.soketi.yaml pull
-sudo docker compose -f compose.soketi.yaml up -d
+# Soketi — comandos do usuário admin (sudo), caminho absoluto do compose
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml ps
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml logs --tail=100 soketi
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml pull
+sudo docker compose -f /var/www/neurabar/current/compose.soketi.yaml up -d
 
-# Workers, falhas e caches
-cd /var/www/neurabar/current
-php8.5 artisan queue:restart
-php8.5 artisan queue:failed
-php8.5 artisan optimize:clear
-php8.5 artisan optimize --except=views
+# Workers, falhas e caches — como usuário de deploy (ssh neurabar)
+sudo -u neurabar bash -c 'cd /var/www/neurabar/current && php8.5 artisan queue:restart'
+sudo -u neurabar bash -c 'cd /var/www/neurabar/current && php8.5 artisan queue:failed'
+sudo -u neurabar bash -c 'cd /var/www/neurabar/current && php8.5 artisan optimize:clear'
+sudo -u neurabar bash -c 'cd /var/www/neurabar/current && php8.5 artisan optimize --except=views'
 ```
 
 ---
@@ -973,6 +1011,8 @@ php8.5 artisan optimize --except=views
 
 | Sintoma | Verificar |
 |---|---|
+| `cd /var/www/neurabar/current` → "Permission denied" como `ubuntu` | esperado: o home é `710 neurabar:www-data`; use `sudo -u neurabar -s` ou `ssh neurabar` (seção 6) |
+| Nginx devolve 403/404 depois de configurado | `/var/www/neurabar` precisa ser atravessável pelo PHP-FPM: `sudo chown neurabar:www-data /var/www/neurabar && sudo chmod 710 /var/www/neurabar` (seção 6) |
 | SPA em branco / "Unable to locate file in Vite manifest" | `public/build/manifest.json` não subiu; rode o deploy sem `--skip-front` |
 | WebSocket não conecta (`wss://.../app/...`) | Soketi parado (`docker compose -f compose.soketi.yaml ps`); `PUSHER_*` do `shared/.env` divergentes de `/etc/neurabar/soketi.env`; proxy `/app|/apps` ausente no Nginx |
 | Soketi em restart loop | `soketi.env` ausente/incorreto (`env_file` absoluto em `compose.soketi.yaml`); logs: `docker compose -f compose.soketi.yaml logs soketi` |

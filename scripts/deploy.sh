@@ -197,11 +197,11 @@ ssh "${SSH_OPTS[@]}" "${REMOTO[@]}" bash -s <<REMOTE
 set -euo pipefail
 cd "${REMOTE_RELEASE}"
 
-# 1. dependências PHP (sem dev)
-"${PHP_BIN}" "${COMPOSER_BIN}" install \
-    --no-dev --optimize-autoloader --no-interaction --prefer-dist
-
-# 2. arquivos compartilhados entre releases
+# 1. links compartilhados ANTES do Composer: o package:discover do
+#    post-autoload-dump boota a aplicação, e os providers leem a config —
+#    sem o .env, o guard do gateway de pagamento (AppServiceProvider)
+#    aborta o install.
+echo "==> [remoto] links de shared/"
 ln -sfn "${REMOTE_BASE}/shared/.env" .env
 rm -rf storage
 ln -sfn "${REMOTE_BASE}/shared/storage" storage
@@ -217,7 +217,15 @@ fi
 rm -rf resources/translations
 ln -sfn "${REMOTE_BASE}/shared/translations" resources/translations
 
+# 2. dependências PHP (sem dev). O package:discover do Composer
+#    (post-autoload-dump) também exige bootstrap/cache presente e gravável.
+echo "==> [remoto] composer install"
+mkdir -p bootstrap/cache
+"${PHP_BIN}" "${COMPOSER_BIN}" install \
+    --no-dev --optimize-autoloader --no-interaction --prefer-dist
+
 # 3. código legível pelo PHP-FPM (grupo www-data) e cache gravável
+echo "==> [remoto] permissões"
 chgrp -R www-data .
 find . -type d -exec chmod 750 {} +
 find . -type f -exec chmod 640 {} +
@@ -227,28 +235,34 @@ chmod -R ug+rwX,g+s bootstrap/cache
 
 # 4. links públicos. O link do assets:link aponta para a release (caminho
 #    absoluto) e vive no storage compartilhado: refazer a cada deploy.
+echo "==> [remoto] storage:link + assets:link"
 "${PHP_BIN}" artisan storage:link --force
 rm -f storage/app/public/assets
 "${PHP_BIN}" artisan assets:link
 
 # 5. migrations (banco central saas + bancos operacionais)
+echo "==> [remoto] db:migrate-all --force"
 "${PHP_BIN}" artisan db:migrate-all --force
 
 # 6. caches otimizados. Views ficam de fora de propósito: são compiladas sob
 #    demanda, para nunca vazar views de uma release na outra via storage
 #    compartilhado.
+echo "==> [remoto] optimize --except=views"
 "${PHP_BIN}" artisan optimize --except=views
 
 # 7. ativação atômica
+echo "==> [remoto] ativação do symlink current"
 ln -sfn "${REMOTE_RELEASE}" "${REMOTE_BASE}/current"
 
 # 8. processos: os workers do Supervisor respawnam no código novo; o reload
 #    do PHP-FPM limpa o opcache (validate_timestamps=0).
+echo "==> [remoto] queue:restart + reload do PHP-FPM"
 "${PHP_BIN}" artisan queue:restart
 sudo -n systemctl reload "${FPM_SERVICE}"
 
 # 9. limpeza de releases antigas: mantém a atual (alvo de current) e as
 #    KEEP_RELEASES-1 mais recentes das demais. Nomes são timestamps UTC.
+echo "==> [remoto] limpeza de releases antigas"
 cd "${REMOTE_BASE}/releases"
 ATUAL="\$(basename "\$(readlink -f "${REMOTE_BASE}/current")")"
 { ls -1 | sort -r | grep -vxF "\${ATUAL}" || true; } | tail -n +${KEEP_RELEASES} | xargs -r rm -rf
