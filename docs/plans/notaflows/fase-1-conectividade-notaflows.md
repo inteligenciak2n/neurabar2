@@ -108,7 +108,7 @@ Base `NotaFlowsException extends RuntimeException` com `status(): ?int`, `codigo
 
 ### 4.4 Protocolo OAuth2
 
-`POST {token_url}` `application/x-www-form-urlencoded`: `grant_type=client_credentials`, `client_id`, `client_secret` (sem `scope`: a credencial já tem seus escopos). Resposta esperada `{access_token, token_type: "Bearer", expires_in}`. Chamadas autenticadas: `Authorization: Bearer <token>`, `Accept: application/json`, `User-Agent: Neurabar/{app.version ou "dev"} notaflows-contrato/2.0.0`. `status()` não envia `Authorization`.
+`POST {token_url}` `application/x-www-form-urlencoded`: `grant_type=client_credentials`, `client_id`, `client_secret` e `scope` com os escopos separados por espaço quando `config('notaflows.oauth_scope')` for string não vazia (env `NOTA_FLOWS_OAUTH_SCOPE`, default `organizacoes:provisionar notas:emitir notas:consultar`); config vazia/ausente omite o campo (correção do gate G1: sem `scope` o provedor devolve token com `scopes: []`). Resposta esperada `{access_token, token_type: "Bearer", expires_in}`. Chamadas autenticadas: `Authorization: Bearer <token>`, `Accept: application/json`, `User-Agent: Neurabar/{app.version ou "dev"} notaflows-contrato/2.0.0`. `status()` não envia `Authorization`.
 
 ### 4.5 Contratos pinados
 

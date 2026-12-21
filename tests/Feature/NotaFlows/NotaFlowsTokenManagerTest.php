@@ -44,6 +44,7 @@ class NotaFlowsTokenManagerTest extends TestCase
             'notaflows.token_url' => self::TOKEN_URL,
             'notaflows.client_id' => self::CLIENT_ID,
             'notaflows.client_secret' => self::CLIENT_SECRET,
+            'notaflows.oauth_scope' => null,
             'notaflows.cache_store' => 'array',
             'notaflows.token_margem_segundos' => 60,
             'notaflows.retry_tentativas' => 3,
@@ -139,7 +140,51 @@ class NotaFlowsTokenManagerTest extends TestCase
             && $request['grant_type'] === 'client_credentials'
             && $request['client_id'] === self::CLIENT_ID
             && $request['client_secret'] === self::CLIENT_SECRET
-            && ! isset($request['scope']));
+            && ! array_key_exists('scope', $request->data()));
+    }
+
+    public function test_pedido_de_token_inclui_scope_da_config(): void
+    {
+        $escopos = 'organizacoes:provisionar notas:emitir notas:consultar';
+        config(['notaflows.oauth_scope' => $escopos]);
+        $this->fakeToken(fn () => Http::response($this->corpoToken('token-com-scope'), 200));
+
+        $this->assertSame('token-com-scope', $this->manager()->token(NotaFlowsPrincipal::revendedor()));
+
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) use ($escopos) {
+            $dados = $request->data();
+
+            return $request->isForm()
+                && ($dados['grant_type'] ?? null) === 'client_credentials'
+                && ($dados['client_id'] ?? null) === self::CLIENT_ID
+                && ($dados['client_secret'] ?? null) === self::CLIENT_SECRET
+                && ($dados['scope'] ?? null) === $escopos;
+        });
+    }
+
+    public function test_pedido_de_token_omite_scope_sem_config(): void
+    {
+        $this->fakeToken(fn () => Http::response($this->corpoToken('token-sem-scope'), 200));
+
+        $manager = $this->manager();
+        $principal = NotaFlowsPrincipal::revendedor();
+
+        foreach ([null, '', '   '] as $semEscopo) {
+            Cache::flush();
+            config(['notaflows.oauth_scope' => $semEscopo]);
+
+            $this->assertSame('token-sem-scope', $manager->token($principal));
+        }
+
+        Http::assertSentCount(3);
+
+        foreach (Http::recorded() as $par) {
+            $this->assertFalse(
+                array_key_exists('scope', $par[0]->data()),
+                'O campo scope não deveria ser enviado quando a config está vazia/ausente.',
+            );
+        }
     }
 
     public function test_resposta_sem_access_token(): void

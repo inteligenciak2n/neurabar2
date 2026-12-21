@@ -143,6 +143,18 @@ final class NotaFlowsTokenManager
         $maxTentativas = max(1, (int) config('notaflows.retry_tentativas', 3));
         $transientes = 0;
 
+        $dadosToken = [
+            'grant_type' => 'client_credentials',
+            'client_id' => $clientId,
+            'client_secret' => $clientSecret,
+        ];
+
+        $oauthScope = config('notaflows.oauth_scope');
+
+        if (is_string($oauthScope) && trim($oauthScope) !== '') {
+            $dadosToken['scope'] = $oauthScope;
+        }
+
         while (true) {
             try {
                 $response = Http::asForm()
@@ -150,11 +162,7 @@ final class NotaFlowsTokenManager
                     ->timeout((int) config('notaflows.timeout_segundos', 30))
                     ->connectTimeout((int) config('notaflows.connect_timeout_segundos', 5))
                     ->withHeaders(['User-Agent' => NotaFlowsCabecalhos::userAgent()])
-                    ->post($tokenUrl, [
-                        'grant_type' => 'client_credentials',
-                        'client_id' => $clientId,
-                        'client_secret' => $clientSecret,
-                    ]);
+                    ->post($tokenUrl, $dadosToken);
             } catch (ConnectionException) {
                 $excecao = new NotaFlowsConexaoException(
                     'NotaFlows conexao: falha de conexão com o endpoint de token.',
