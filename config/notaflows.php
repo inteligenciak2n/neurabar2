@@ -34,8 +34,10 @@ return [
     // Escopos pedidos no POST /oauth/token (separados por espaço). Vazio/ausente omite o campo.
     'oauth_scope' => env('NOTA_FLOWS_OAUTH_SCOPE', 'organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir'),
 
-    // Escopos do vínculo e da credencial delegada (RD16; sem organizacoes:provisionar).
+    // Escopos do vínculo e da credencial delegada (RD16 + pré-condição do provedor:
+    // o vínculo precisa conter organizacoes:provisionar para emitir credencial delegada).
     'escopos_vinculo' => [
+        'organizacoes:provisionar',
         'notas:emitir',
         'notas:consultar',
         'certificados:gerir',

@@ -45,6 +45,7 @@ class CredencialResolverTest extends TestCase
         $this->assertSame($clientId, $principal->clientId());
         $this->assertSame($segredo, $principal->clientSecret());
         $this->assertSame([
+            'organizacoes:provisionar',
             'notas:emitir',
             'notas:consultar',
             'certificados:gerir',

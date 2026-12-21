@@ -24,6 +24,7 @@ class NotaFlowsOrganizacaoFactory extends Factory
             'venue_id' => Venue::factory(),
             'estado' => NotaFlowsVinculoEstado::Pendente,
             'escopos' => config('notaflows.escopos_vinculo', [
+                'organizacoes:provisionar',
                 'notas:emitir',
                 'notas:consultar',
                 'certificados:gerir',

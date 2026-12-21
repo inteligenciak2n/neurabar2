@@ -479,6 +479,9 @@ final class ProvisionarOrganizacaoNotaFlowsAction
     }
 
     /**
+     * Escopos do vínculo (6): o provedor exige `organizacoes:provisionar` no
+     * vínculo para emitir credencial delegada (imutável após a criação).
+     *
      * @return list<string>
      */
     private function escoposDoVinculo(): array

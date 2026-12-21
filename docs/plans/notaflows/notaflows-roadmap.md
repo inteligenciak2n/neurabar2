@@ -89,7 +89,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD13 | `Idempotency-Key` = `{venue}:{pedido}:{tentativa}` (compatível com `^[A-Za-z0-9._:-]{8,128}$`); reemissão após rejeição usa nova chave (replay 200 com `Idempotent-Replay: true` tolerado) | proposta |
 | RD14 | Bloqueios da NotaFlows (inadimplência/teto) viram estado visível no painel do venue, sem tentativa de bypass | confirmada |
 | RD15 | Cadastros NotaFlows `/clientes` e `/produtos` **fora do MLP**: emissão envia itens e destinatário inline (NFCe sem destinatário é válida); cadastros ficam como fase futura, se o painel/checklist exigir | proposta (nova) |
-| RD16 | Vínculo provisionado com o conjunto mínimo de escopos do MLP — `notas:emitir`, `notas:consultar`, `certificados:gerir`, `organizacoes:gerir`, `webhooks:gerir` — limitado aos `escopos_maximos` do revendedor; `cobranca:consultar` entra na fase-8 | proposta (nova) |
+| RD16 | Vínculo provisionado com `organizacoes:provisionar` + os 5 escopos do MLP — `notas:emitir`, `notas:consultar`, `certificados:gerir`, `organizacoes:gerir`, `webhooks:gerir` — limitado aos `escopos_maximos` do revendedor; `cobranca:consultar` entra na fase-8 (evidência: diagnóstico NotaFlows sobre a pré-condição do vínculo) | confirmada |
 
 ## 7. Arquitetura em nível macro
 

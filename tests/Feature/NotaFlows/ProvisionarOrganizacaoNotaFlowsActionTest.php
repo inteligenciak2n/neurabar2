@@ -143,6 +143,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame(1, NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->count());
 
         $escoposEsperados = [
+            'organizacoes:provisionar',
             'notas:emitir',
             'notas:consultar',
             'certificados:gerir',
@@ -173,7 +174,8 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame('11222333000181', $requisicoes[0]['corpo']['documento']);
         $this->assertSame(['nome' => 'Dono Inicial', 'email' => $owner->email], $requisicoes[0]['corpo']['usuario_inicial']);
         $this->assertEqualsCanonicalizing($escoposEsperados, $requisicoes[0]['corpo']['escopos']);
-        $this->assertNotContains('organizacoes:provisionar', $requisicoes[0]['corpo']['escopos']);
+        $this->assertContains('organizacoes:provisionar', $requisicoes[0]['corpo']['escopos']);
+        $this->assertCount(6, $requisicoes[0]['corpo']['escopos']);
 
         $this->assertSame('revendedor', $requisicoes[1]['principal']);
         $this->assertSame('POST', $requisicoes[1]['metodo']);
@@ -181,7 +183,8 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[1]['chaveIdempotencia']);
         $this->assertSame('neurabar-integracao', $requisicoes[1]['corpo']['nome']);
         $this->assertEqualsCanonicalizing($escoposEsperados, $requisicoes[1]['corpo']['escopos']);
-        $this->assertNotContains('organizacoes:provisionar', $requisicoes[1]['corpo']['escopos']);
+        $this->assertContains('organizacoes:provisionar', $requisicoes[1]['corpo']['escopos']);
+        $this->assertCount(6, $requisicoes[1]['corpo']['escopos']);
 
         $auditoria = AuditLog::query()->where('action', 'notaflows.vinculo.provisionado')->first();
         $this->assertNotNull($auditoria);
@@ -915,6 +918,42 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame('limite_organizacoes', $linha->ultimo_erro_codigo);
         $this->assertNull($linha->organizacao_uuid);
         $this->assertNotNull($linha->corpo_provisionamento);
+        $this->assertCount(1, $this->fake->requisicoes());
+    }
+
+    public function test_escopo_insuficiente_na_credencial_propaga_sem_retry(): void
+    {
+        [$venue] = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+
+        $vinculo = NotaFlowsOrganizacao::factory()->organizacaoCriada()->create([
+            'venue_id' => $venue->id,
+            'organizacao_uuid' => $organizacaoUuid,
+        ]);
+
+        $this->fake->responder(
+            'POST',
+            "/v1/organizacoes/{$organizacaoUuid}/credenciais",
+            new NotaFlowsAcessoNegadoException(
+                'NotaFlows 403 escopo_insuficiente: O token não concede o escopo necessário.',
+                403,
+                'escopo_insuficiente',
+                'Escopo insuficiente.',
+            ),
+        );
+
+        try {
+            $this->action()->execute($venue);
+            $this->fail('Esperava NotaFlowsAcessoNegadoException.');
+        } catch (NotaFlowsAcessoNegadoException $e) {
+            $this->assertSame('escopo_insuficiente', $e->codigo());
+        }
+
+        $linha = $vinculo->fresh();
+        $this->assertSame(NotaFlowsVinculoEstado::OrganizacaoCriada, $linha->estado);
+        $this->assertSame('escopo_insuficiente', $linha->ultimo_erro_codigo);
+        $this->assertNull($linha->credencial_client_id);
+        $this->assertNull($linha->credencial_secret);
         $this->assertCount(1, $this->fake->requisicoes());
     }
 
