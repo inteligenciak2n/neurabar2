@@ -1,6 +1,6 @@
 # fase-1 — Conectividade NotaFlows (OAuth2 + cliente HTTP) (plano detalhado)
 
-> **Status: Em revisão** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Implementada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-1). Depende de: nenhuma fase. Base normativa: RD1, RD2, RD10 (só o princípio de segredo não logado), RD13 (formato de chave), RD16 (escopos citados, não implementados); padrão `PaymentGatewayContract` + Real + Fake (`app/Providers/AppServiceProvider.php`); aprendizados do `AGENTS.md` (contrato+fake+real; boot seguro fora de local/testing; `Http` com `PendingRequest`).
 
@@ -485,20 +485,20 @@ Paralelo possível: T1.2 ∥ T1.3 ∥ T1.1 (sem dependência entre si); T1.6 ∥
 
 ## 8. Critérios de saída
 
-- [ ] Contratos 2.0.0 pinados e íntegros — verificação: `(cd docs/plans/notaflows/contracts && sha256sum -c SHA256SUMS)` → `OK` nos 2 arquivos
-- [ ] Binding e fail-closed por ambiente — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsBindingTest` → 5 verdes
-- [ ] Mapeamento de erros problem+json completo — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsProblemaTest` → ≥ 12 verdes
-- [ ] Autenticação, cache de token (TTL < 900), principals separados, single-flight, segredo ausente de cache/log — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsTokenManagerTest` → ≥ 12 verdes
-- [ ] Cliente: retry seguro, renovação por 401, `Idempotency-Key` local e replay idempotente — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsClientTest` → ≥ 22 verdes
-- [ ] Deriva cliente×contrato — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsContratoPinadoTest` → 6 verdes
-- [ ] Fake fiel ao real — verificação: `vendor/bin/sail artisan test --compact --filter="FakeNotaFlowsClientTest|NotaFlowsValidadorRequisicaoTest"` → verdes
-- [ ] Smoke (automatizado) — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsSmokeCommandTest` → 3 verdes
-- [ ] Smoke real em homologação — verificação: `NOTA_FLOWS_DRIVER=real vendor/bin/sail artisan notaflows:smoke` → exit 0, linhas `status:` e `organizacoes:` (evidência humana, sem segredos; gate G1)
-- [ ] Nenhuma requisição real na suíte — verificação: `grep -rn "preventStrayRequests" tests/Feature/NotaFlows tests/Unit/NotaFlows` → presente em cada classe que usa `Http::fake`
-- [ ] Controles negativos executados: para cada proteção crítica (D7 local, elegibilidade de retry, segredo fora do log/cache, fake proibido em produção, hashes do contrato) a suíte falha ao remover a proteção — verificação: `grep -c 'remoção' docs/plans/notaflows/fase-1-conectividade-notaflows-progress.md` → ≥ 5 (um experimento de remoção registrado por proteção, com o teste que falhou)
-- [ ] Formatação — verificação: `vendor/bin/sail bin pint --dirty --format agent` → sem pendências
-- [ ] Suíte completa sem regressão — verificação: `vendor/bin/sail composer test` → exit 0, contagem ≥ baseline + testes da fase (baseline medida no início e registrada no progress file)
-- [ ] Documentação — verificação: `docs/plans/notaflows/contracts/README.md` existe e `NotaFlowsContratoPinadoTest::test_readme_menciona_versao_pinada` verde
+- [x] Contratos 2.0.0 pinados e íntegros — verificação: `(cd docs/plans/notaflows/contracts && sha256sum -c SHA256SUMS)` → `OK` nos 2 arquivos
+- [x] Binding e fail-closed por ambiente — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsBindingTest` → 5 verdes
+- [x] Mapeamento de erros problem+json completo — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsProblemaTest` → ≥ 12 verdes
+- [x] Autenticação, cache de token (TTL < 900), principals separados, single-flight, segredo ausente de cache/log — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsTokenManagerTest` → ≥ 12 verdes
+- [x] Cliente: retry seguro, renovação por 401, `Idempotency-Key` local e replay idempotente — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsClientTest` → ≥ 22 verdes
+- [x] Deriva cliente×contrato — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsContratoPinadoTest` → 6 verdes
+- [x] Fake fiel ao real — verificação: `vendor/bin/sail artisan test --compact --filter="FakeNotaFlowsClientTest|NotaFlowsValidadorRequisicaoTest"` → verdes
+- [x] Smoke (automatizado) — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsSmokeCommandTest` → 3 verdes
+- [x] Smoke real em homologação — verificação: `NOTA_FLOWS_DRIVER=real vendor/bin/sail artisan notaflows:smoke` → exit 0, linhas `status:` e `organizacoes:` (evidência humana, sem segredos; gate G1)
+- [x] Nenhuma requisição real na suíte — verificação: `grep -rn "preventStrayRequests" tests/Feature/NotaFlows tests/Unit/NotaFlows` → presente em cada classe que usa `Http::fake`
+- [x] Controles negativos executados: para cada proteção crítica (D7 local, elegibilidade de retry, segredo fora do log/cache, fake proibido em produção, hashes do contrato) a suíte falha ao remover a proteção — verificação: `grep -c 'remoção' docs/plans/notaflows/fase-1-conectividade-notaflows-progress.md` → ≥ 5 (um experimento de remoção registrado por proteção, com o teste que falhou)
+- [x] Formatação — verificação: `vendor/bin/sail bin pint --dirty --format agent` → sem pendências
+- [x] Suíte completa sem regressão — verificação: `vendor/bin/sail composer test` → exit 0, contagem ≥ baseline + testes da fase (baseline medida no início e registrada no progress file)
+- [x] Documentação — verificação: `docs/plans/notaflows/contracts/README.md` existe e `NotaFlowsContratoPinadoTest::test_readme_menciona_versao_pinada` verde
 
 **Definição de pronto:** todos os checkboxes acima marcados **pela revisão** com evidência, nenhum achado Crítico/Alto aberto, progress file com desvios (se houver) e baseline.
 
@@ -532,21 +532,21 @@ Armadilhas do catálogo aplicáveis (marcadas nas tarefas): P1, P4, P5, P6, P10,
 
 | Requisito | Tarefa | Artefato | Teste | Evidência |
 |---|---|---|---|---|
-| Specs 2.0.0 pinados e íntegros | T1.2 | `docs/plans/notaflows/contracts/*` | `NotaFlowsContratoPinadoTest::test_hashes_conferem`, `test_versao_pinada_igual_a_config` | _(preenchida na revisão)_ |
-| Config de timeouts/retry/versão/driver | T1.1 | `config/notaflows.php`, `.env.example` | `NotaFlowsBindingTest` | _(preenchida na revisão)_ |
-| Driver por ambiente, fake nunca em produção | T1.1 | `AppServiceProvider::resolveNotaFlowsDriver` | `NotaFlowsBindingTest::test_fake_recusado_fora_de_local_e_testing`, `test_real_sem_credencial_falha_fora_de_local` | _(preenchida na revisão)_ |
-| Mapeamento de erros problem+json | T1.3 | `App\Exceptions\NotaFlows\*`, `NotaFlowsProblema` | `NotaFlowsProblemaTest` | _(preenchida na revisão)_ |
-| Autenticação OAuth2 por principal | T1.4 | `NotaFlowsPrincipal`, `NotaFlowsTokenManager` | `NotaFlowsTokenManagerTest::test_invalid_client_vira_autenticacao`, `test_tokens_de_principals_distintos_nao_se_misturam` | _(preenchida na revisão)_ |
-| Cache de token com TTL < 900 e single-flight | T1.4 | `NotaFlowsTokenManager` | `test_ttl_menor_que_900_com_margem`, `test_segunda_chamada_usa_cache`, `test_lock_evita_dois_posts_concorrentes` | _(preenchida na revisão)_ |
-| Segredo não vaza (cache/log/exceção/serialização) | T1.4, T1.5 | idem + `NotaFlowsClient` | `test_chave_de_cache_e_valores_nao_contem_secret`, `test_principal_nao_serializa_e_mascara_secret`, `test_log_nao_contem_segredos_nem_corpo` | _(preenchida na revisão)_ |
-| `Idempotency-Key` local e replay | T1.5 | `NotaFlowsValidadorRequisicao`, `NotaFlowsRotas`, `NotaFlowsClient` | `test_rota_de_configuracao_sem_chave_nao_envia`, `test_chave_fora_do_formato_nao_envia`, `test_replay_idempotente_e_sucesso_sinalizado` | _(preenchida na revisão)_ |
-| Retry seguro e renovação por 401 | T1.5 | `NotaFlowsClient` | `test_post_com_chave_repete_...`, `test_post_sem_chave_nao_e_repetido`, `test_401_renova_token_e_repete_uma_vez`, `test_401_persistente_nao_entra_em_loop` | _(preenchida na revisão)_ |
-| Multipart suportado | T1.5 | `NotaFlowsClient` | `test_multipart_e_enviado_como_partes` | _(preenchida na revisão)_ |
-| URLs corretas (`/api` × `/oauth/token`) | T1.5, T1.6 | config, `NotaFlowsClient` | `test_url_final_inclui_prefixo_api_e_token_fica_fora`, `test_token_url_do_spec_igual_ao_derivado_da_config` | _(preenchida na revisão)_ |
-| Deriva cliente×spec | T1.6 | `NotaFlowsContratoPinadoTest` | `test_rotas_que_exigem_chave_tem_idempotency_key_no_spec`, `test_rotas_do_smoke_existem_nos_specs` | _(preenchida na revisão)_ |
-| Driver fake fiel | T1.7 | `FakeNotaFlowsClient` | `FakeNotaFlowsClientTest`, `NotaFlowsValidadorRequisicaoTest` | _(preenchida na revisão)_ |
-| Smoke real | T1.8 | `NotaFlowsSmokeCommand` | `NotaFlowsSmokeCommandTest` + execução manual | _(preenchida na revisão)_ |
-| Documentação do processo de pin | T1.9 | `contracts/README.md` | `test_readme_menciona_versao_pinada` | _(preenchida na revisão)_ |
+| Specs 2.0.0 pinados e íntegros | T1.2 | `docs/plans/notaflows/contracts/*` | `NotaFlowsContratoPinadoTest::test_hashes_conferem`, `test_versao_pinada_igual_a_config` | `sha256sum -c SHA256SUMS` → 2× SUCESSO; `NotaFlowsContratoPinadoTest` 6 passed (70 assertions) |
+| Config de timeouts/retry/versão/driver | T1.1 | `config/notaflows.php`, `.env.example` | `NotaFlowsBindingTest` | `config:show notaflows.contract_version` → 2.0.0; `NotaFlowsBindingTest` 5 passed (12 assertions) |
+| Driver por ambiente, fake nunca em produção | T1.1 | `AppServiceProvider::resolveNotaFlowsDriver` | `NotaFlowsBindingTest::test_fake_recusado_fora_de_local_e_testing`, `test_real_sem_credencial_falha_fora_de_local` | `NotaFlowsBindingTest` 5 passed |
+| Mapeamento de erros problem+json | T1.3 | `App\Exceptions\NotaFlows\*`, `NotaFlowsProblema` | `NotaFlowsProblemaTest` | 18 passed (94 assertions) |
+| Autenticação OAuth2 por principal | T1.4 | `NotaFlowsPrincipal`, `NotaFlowsTokenManager` | `NotaFlowsTokenManagerTest::test_invalid_client_vira_autenticacao`, `test_tokens_de_principals_distintos_nao_se_misturam` | `NotaFlowsTokenManagerTest` 14 passed (89 assertions) |
+| Cache de token com TTL < 900 e single-flight | T1.4 | `NotaFlowsTokenManager` | `test_ttl_menor_que_900_com_margem`, `test_segunda_chamada_usa_cache`, `test_lock_evita_dois_posts_concorrentes` | `NotaFlowsTokenManagerTest` 14 passed |
+| Segredo não vaza (cache/log/exceção/serialização) | T1.4, T1.5 | idem + `NotaFlowsClient` | `test_chave_de_cache_e_valores_nao_contem_secret`, `test_principal_nao_serializa_e_mascara_secret`, `test_log_nao_contem_segredos_nem_corpo` | verdes (TokenManager 14 + Client 27 passed) |
+| `Idempotency-Key` local e replay | T1.5 | `NotaFlowsValidadorRequisicao`, `NotaFlowsRotas`, `NotaFlowsClient` | `test_rota_de_configuracao_sem_chave_nao_envia`, `test_chave_fora_do_formato_nao_envia`, `test_replay_idempotente_e_sucesso_sinalizado` | `NotaFlowsClientTest` 27 passed (292 assertions) |
+| Retry seguro e renovação por 401 | T1.5 | `NotaFlowsClient` | `test_post_com_chave_repete_...`, `test_post_sem_chave_nao_e_repetido`, `test_401_renova_token_e_repete_uma_vez`, `test_401_persistente_nao_entra_em_loop` | `NotaFlowsClientTest` 27 passed |
+| Multipart suportado | T1.5 | `NotaFlowsClient` | `test_multipart_e_enviado_como_partes` | verde (Client 27 passed) |
+| URLs corretas (`/api` × `/oauth/token`) | T1.5, T1.6 | config, `NotaFlowsClient` | `test_url_final_inclui_prefixo_api_e_token_fica_fora`, `test_token_url_do_spec_igual_ao_derivado_da_config` | verdes (Client 27 + ContratoPinado 6 passed) |
+| Deriva cliente×spec | T1.6 | `NotaFlowsContratoPinadoTest` | `test_rotas_que_exigem_chave_tem_idempotency_key_no_spec`, `test_rotas_do_smoke_existem_nos_specs` | `NotaFlowsContratoPinadoTest` 6 passed |
+| Driver fake fiel | T1.7 | `FakeNotaFlowsClient` | `FakeNotaFlowsClientTest`, `NotaFlowsValidadorRequisicaoTest` | 6 passed (64 assertions) |
+| Smoke real | T1.8 | `NotaFlowsSmokeCommand` | `NotaFlowsSmokeCommandTest` + execução manual | automatizado 3 passed (15 assertions); real exit 0 (`status: degradado`, `organizacoes: 0`) |
+| Documentação do processo de pin | T1.9 | `contracts/README.md` | `test_readme_menciona_versao_pinada` | README existe; verde (ContratoPinado 6 passed) |
 
 ## 12. Protocolo de revisão
 

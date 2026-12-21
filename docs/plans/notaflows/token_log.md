@@ -7,3 +7,4 @@
 |venus-revisa-plano|1620245|$0.1258|2026-12-21T13:16:53-03:00|docs/plans/notaflows/fase-1-conectividade-notaflows.md|fase-1|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|4491121|$0.0431|2026-12-21T15:40:10-03:00|docs/plans/notaflows/fase-1-conectividade-notaflows.md|fase-1|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|2034991|$0.0187|2026-12-21T15:41:25-03:00|docs/plans/notaflows/fase-1-conectividade-notaflows.md|fase-1|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|2721080|$0.0994|2026-12-21T15:45:38-03:00|docs/plans/notaflows/fase-1-conectividade-notaflows.md|fase-1|deepseek/deepseek-v4-pro#max|

@@ -203,7 +203,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 
 | Fase | Nome | Spec | Status |
 |---|---|---|---|
-| fase-1 | Conectividade NotaFlows (OAuth2 + cliente HTTP) | [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md) | Em revisão |
+| fase-1 | Conectividade NotaFlows (OAuth2 + cliente HTTP) | [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md) | Implementada |
 | fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | - | Sem spec |
 | fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | - | Sem spec |
 | fase-4 | Catálogo fiscal de produtos | - | Sem spec |

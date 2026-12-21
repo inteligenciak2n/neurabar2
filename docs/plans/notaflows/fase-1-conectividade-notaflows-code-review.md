@@ -48,3 +48,34 @@ Rastreabilidade (§11): 46 testes nomeados existem e passam; contratos PHP (§4.
 ## 5. Validação das correções
 
 Não aplicável (primeira rodada; nenhum achado de código a corrigir).
+
+---
+
+## 6. Re-revisão de fechamento (2026-12-21) — veredito final
+
+> Revisão do commit `531f7defe58e968888a6ac04ab1527eec63e7f0e` (fix `f3d83e8` + ajuste de docs). Baseline da fase mantida: `a71188f7c302250e2c15bd6ee8a27626297750bd`.
+
+### Correção validada (achado único da rodada anterior)
+
+| # | Status | Evidência / pendência |
+|---|---|---|
+| Pendência G1 (smoke real `403 escopo_insuficiente`) | **Corrigido** | Causa raiz: `NotaFlowsTokenManager::solicitarToken()` não enviava `scope`, e o provedor emitia token `scopes: []`. Fix: `scope` adicionado ao corpo form quando `config('notaflows.oauth_scope')` é string não vazia (env `NOTA_FLOWS_OAUTH_SCOPE`, default `organizacoes:provisionar notas:emitir notas:consultar`); config vazia/ausente omite o campo. Spec §4.4 e regra da T1.4 atualizadas; desvio aprovado registrado no progress. |
+
+### Verificações executadas na re-revisão
+
+| Comando | Resultado |
+|---|---|
+| `python3 verificar_spec.py <spec> --testes` | 46 testes nomeados, 0 ausentes |
+| `vendor/bin/sail artisan config:show notaflows.oauth_scope` | `organizacoes:provisionar notas:emitir notas:consultar` |
+| `vendor/bin/sail artisan test --compact --filter=NotaFlowsTokenManagerTest` | 14 passed (89 assertions) — 12 originais + 2 do scope |
+| `vendor/bin/sail bin pint --test <arquivos alterados>` | `passed` |
+| `vendor/bin/sail composer test` | 4 skipped, 1134 passed (7772 assertions), exit 0 (baseline 1055 → +79, sem regressão) |
+| `NOTA_FLOWS_DRIVER=real vendor/bin/sail artisan notaflows:smoke` | exit 0 — `status: degradado` / `organizacoes: 0` (G1 comprovado em primeira mão) |
+
+### Matriz de critérios (§8) — estado final
+
+Todos os 14 critérios marcados com evidência: contratos pinados (2× SUCESSO), binding (5), problem+json (18), token/scope (14), cliente (27), deriva (6), fake (6), smoke automatizado (3), **smoke real exit 0 (G1)**, preventStrayRequests presente, controles negativos (8 registros de `remoção`, 6 experimentos), formatação `passed`, suíte completa (1134/4), documentação (README + teste).
+
+### Veredito
+
+**Aprovada.** Nenhum achado aberto; critério G1 comprovado por execução real (exit 0). Spec transicionada para `Implementada` (checkboxes §8 marcados, coluna `Evidência` §11 preenchida) e linha `fase-1` do índice do roadmap → `Implementada`. Pendências restantes: **zero** (dívidas D-1..D-6 permanecem como observações de fases futuras, não bloqueiam a fase-1).
