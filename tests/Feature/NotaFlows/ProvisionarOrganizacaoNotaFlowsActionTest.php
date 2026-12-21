@@ -450,6 +450,93 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertCount(3, $this->fake->requisicoes());
     }
 
+    public function test_409_chave_idempotencia_reutilizada_incrementa_tentativa_e_reenvia(): void
+    {
+        [$venue] = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+        $clientId = (string) Str::uuid();
+        $segredo = 'SEGREDO-409-CHAVE-RETRY-XYZ';
+
+        $vinculo = NotaFlowsOrganizacao::factory()->organizacaoCriada()->create([
+            'venue_id' => $venue->id,
+            'organizacao_uuid' => $organizacaoUuid,
+            'tentativa_credencial' => 1,
+        ]);
+
+        $caminho = "/v1/organizacoes/{$organizacaoUuid}/credenciais";
+
+        $this->fake->responder('POST', $caminho, new NotaFlowsConflitoException(
+            'NotaFlows 409 chave_idempotencia_reutilizada: Chave reutilizada com corpo diferente.',
+            409,
+            'chave_idempotencia_reutilizada',
+            'Chave reutilizada com corpo diferente.',
+        ));
+        $this->fake->responder('POST', $caminho, new NotaFlowsResposta(200, [
+            'dados' => ['client_id' => $clientId, 'client_secret' => $segredo],
+        ]));
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertSame(NotaFlowsVinculoEstado::Ativo, $resultado->estado);
+        $this->assertSame($segredo, $resultado->credencial_secret);
+        $this->assertSame(2, $resultado->tentativa_credencial);
+
+        $linha = $vinculo->fresh();
+        $this->assertSame(2, $linha->tentativa_credencial);
+        $this->assertSame($segredo, $linha->credencial_secret);
+        $this->assertNull($linha->ultimo_erro_codigo);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertCount(2, $requisicoes);
+        $this->assertSame($caminho, $requisicoes[0]['caminho']);
+        $this->assertSame($caminho, $requisicoes[1]['caminho']);
+        $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[0]['chaveIdempotencia']);
+        $this->assertSame('neurabar:cred:'.$venue->id.':2', $requisicoes[1]['chaveIdempotencia']);
+        $this->assertSame($requisicoes[0]['corpo'], $requisicoes[1]['corpo']);
+    }
+
+    public function test_409_chave_idempotencia_reutilizada_persistente_propaga(): void
+    {
+        [$venue] = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+
+        $vinculo = NotaFlowsOrganizacao::factory()->organizacaoCriada()->create([
+            'venue_id' => $venue->id,
+            'organizacao_uuid' => $organizacaoUuid,
+            'tentativa_credencial' => 1,
+        ]);
+
+        $caminho = "/v1/organizacoes/{$organizacaoUuid}/credenciais";
+
+        for ($tentativa = 0; $tentativa < 2; $tentativa++) {
+            $this->fake->responder('POST', $caminho, new NotaFlowsConflitoException(
+                'NotaFlows 409 chave_idempotencia_reutilizada: Chave reutilizada com corpo diferente.',
+                409,
+                'chave_idempotencia_reutilizada',
+                'Chave reutilizada com corpo diferente.',
+            ));
+        }
+
+        try {
+            $this->action()->execute($venue);
+            $this->fail('Esperava NotaFlowsConflitoException.');
+        } catch (NotaFlowsConflitoException $e) {
+            $this->assertSame('chave_idempotencia_reutilizada', $e->codigo());
+        }
+
+        $linha = $vinculo->fresh();
+        $this->assertSame(NotaFlowsVinculoEstado::OrganizacaoCriada, $linha->estado);
+        $this->assertSame(2, $linha->tentativa_credencial);
+        $this->assertSame('chave_idempotencia_reutilizada', $linha->ultimo_erro_codigo);
+        $this->assertNull($linha->credencial_client_id);
+        $this->assertNull($linha->credencial_secret);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertCount(2, $requisicoes);
+        $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[0]['chaveIdempotencia']);
+        $this->assertSame('neurabar:cred:'.$venue->id.':2', $requisicoes[1]['chaveIdempotencia']);
+    }
+
     public function test_credencial_irrecuperavel_incrementa_tentativa(): void
     {
         [$venue] = $this->criarVenueComOwner();

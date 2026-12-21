@@ -295,7 +295,8 @@ final class ProvisionarOrganizacaoNotaFlowsAction
         }
 
         $nomeCredencial = (string) config('notaflows.nome_credencial_delegada', 'neurabar-integracao');
-        $chaveCredencial = 'neurabar:cred:'.$venue->id.':'.$vinculo->tentativa_credencial;
+        $tentativaCredencial = $vinculo->tentativa_credencial;
+        $chaveCredencial = 'neurabar:cred:'.$venue->id.':'.$tentativaCredencial;
         $criada = null;
 
         try {
@@ -306,7 +307,24 @@ final class ProvisionarOrganizacaoNotaFlowsAction
                 $this->escoposDaCredencialDelegada(),
             );
         } catch (NotaFlowsConflitoException $e) {
-            if ($e->codigo() !== 'credencial_nome_duplicado') {
+            if ($e->codigo() === 'chave_idempotencia_reutilizada') {
+                $tentativaCredencial++;
+
+                NotaFlowsOrganizacao::query()->whereKey($vinculo->id)->update([
+                    'tentativa_credencial' => $tentativaCredencial,
+                ]);
+
+                $vinculo->tentativa_credencial = $tentativaCredencial;
+                $vinculo->syncOriginalAttribute('tentativa_credencial');
+
+                // Reenvia uma única vez com a chave nova; nova falha propaga.
+                $criada = $this->api->criarCredencial(
+                    $organizacaoUuid,
+                    'neurabar:cred:'.$venue->id.':'.$tentativaCredencial,
+                    $nomeCredencial,
+                    $this->escoposDaCredencialDelegada(),
+                );
+            } elseif ($e->codigo() !== 'credencial_nome_duplicado') {
                 throw $e;
             }
         }
