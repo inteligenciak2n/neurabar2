@@ -5,6 +5,7 @@ namespace App\Models\Tenant;
 use App\Enums\ModuleStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\Menu\Menu;
+use App\Models\NotaFlowsOrganizacao;
 use App\Models\Orders\Attendance;
 use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\DeliveryFeeZone;
@@ -101,6 +102,11 @@ class Venue extends Model
     public function settings(): HasOne
     {
         return $this->hasOne(VenueSettings::class);
+    }
+
+    public function notaFlowsOrganizacao(): HasOne
+    {
+        return $this->hasOne(NotaFlowsOrganizacao::class);
     }
 
     public function kitchenStations(): HasMany

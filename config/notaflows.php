@@ -32,7 +32,30 @@ return [
     'client_secret' => env('NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR'),
 
     // Escopos pedidos no POST /oauth/token (separados por espaço). Vazio/ausente omite o campo.
-    'oauth_scope' => env('NOTA_FLOWS_OAUTH_SCOPE', 'organizacoes:provisionar notas:emitir notas:consultar'),
+    'oauth_scope' => env('NOTA_FLOWS_OAUTH_SCOPE', 'organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir'),
+
+    // Escopos do vínculo e da credencial delegada (RD16 + pré-condição do provedor:
+    // o vínculo precisa conter organizacoes:provisionar para emitir credencial delegada).
+    'escopos_vinculo' => [
+        'organizacoes:provisionar',
+        'notas:emitir',
+        'notas:consultar',
+        'certificados:gerir',
+        'organizacoes:gerir',
+        'webhooks:gerir',
+    ],
+
+    // Escopos concedíveis à credencial delegada (RD16; sem organizacoes:provisionar,
+    // que é pré-condição do vínculo mas não é concedível à credencial: 422 escopo_nao_permitido).
+    'escopos_credencial_delegada' => [
+        'notas:emitir',
+        'notas:consultar',
+        'certificados:gerir',
+        'organizacoes:gerir',
+        'webhooks:gerir',
+    ],
+
+    'nome_credencial_delegada' => 'neurabar-integracao',
 
     'contract_version' => '2.0.0',
 

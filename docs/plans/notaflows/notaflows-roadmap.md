@@ -89,7 +89,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD13 | `Idempotency-Key` = `{venue}:{pedido}:{tentativa}` (compatível com `^[A-Za-z0-9._:-]{8,128}$`); reemissão após rejeição usa nova chave (replay 200 com `Idempotent-Replay: true` tolerado) | proposta |
 | RD14 | Bloqueios da NotaFlows (inadimplência/teto) viram estado visível no painel do venue, sem tentativa de bypass | confirmada |
 | RD15 | Cadastros NotaFlows `/clientes` e `/produtos` **fora do MLP**: emissão envia itens e destinatário inline (NFCe sem destinatário é válida); cadastros ficam como fase futura, se o painel/checklist exigir | proposta (nova) |
-| RD16 | Vínculo provisionado com o conjunto mínimo de escopos do MLP — `notas:emitir`, `notas:consultar`, `certificados:gerir`, `organizacoes:gerir`, `webhooks:gerir` — limitado aos `escopos_maximos` do revendedor; `cobranca:consultar` entra na fase-8 | proposta (nova) |
+| RD16 | Vínculo provisionado com `organizacoes:provisionar` + os 5 escopos do MLP — `notas:emitir`, `notas:consultar`, `certificados:gerir`, `organizacoes:gerir`, `webhooks:gerir` — limitado aos `escopos_maximos` do revendedor; credencial delegada restrita aos 5 escopos concedíveis do MLP (sem `organizacoes:provisionar`); `cobranca:consultar` entra na fase-8 (evidência: diagnóstico NotaFlows e API — `422 escopo_nao_permitido` na credencial) | confirmada |
 
 ## 7. Arquitetura em nível macro
 
@@ -204,7 +204,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | Fase | Nome | Spec | Status |
 |---|---|---|---|
 | fase-1 | Conectividade NotaFlows (OAuth2 + cliente HTTP) | [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md) | Implementada |
-| fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | - | Sem spec |
+| fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-ponta.md) | Implementada |
 | fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | - | Sem spec |
 | fase-4 | Catálogo fiscal de produtos | - | Sem spec |
 | fase-5 | Emissão de NFC-e | - | Sem spec |

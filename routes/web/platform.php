@@ -15,6 +15,7 @@ use App\Http\Controllers\Platform\PlanCatalogVersionController;
 use App\Http\Controllers\Platform\PlatformUserController;
 use App\Http\Controllers\Platform\SubscriptionController;
 use App\Http\Controllers\Platform\VenueModuleController;
+use App\Http\Controllers\Platform\VenueNotaFlowsController;
 use App\Http\Controllers\Platform\VenuePlanChangeRequestController;
 use App\Http\Controllers\Platform\VenueUsageTierOverrideController;
 use Illuminate\Session\Middleware\AuthenticateSession;
@@ -56,6 +57,24 @@ Route::prefix($platformPath)->name('platform.')->group(function () {
             Route::get('/corporations/{corporation}/venues/{venue}/usage-pricing', [VenueUsageTierOverrideController::class, 'show'])->name('corporations.venues.usage-pricing.show');
             Route::post('/corporations/{corporation}/venues/{venue}/usage-pricing', [VenueUsageTierOverrideController::class, 'store'])->name('corporations.venues.usage-pricing.store');
             Route::delete('/corporations/{corporation}/venues/{venue}/usage-pricing/{assignment}/{moduleCode}', [VenueUsageTierOverrideController::class, 'destroy'])->name('corporations.venues.usage-pricing.destroy');
+        });
+
+        Route::scopeBindings()->group(function () {
+            Route::middleware(['platform_role:super_admin,finance,registration'])->group(function () {
+                Route::get('/corporations/{corporation}/venues/{venue}/notaflows', [VenueNotaFlowsController::class, 'show'])
+                    ->name('corporations.venues.notaflows.show');
+            });
+
+            Route::middleware(['platform_role:super_admin'])->group(function () {
+                Route::post('/corporations/{corporation}/venues/{venue}/notaflows/provisionar', [VenueNotaFlowsController::class, 'provisionar'])
+                    ->name('corporations.venues.notaflows.provisionar');
+                Route::post('/corporations/{corporation}/venues/{venue}/notaflows/rotacionar', [VenueNotaFlowsController::class, 'rotacionar'])
+                    ->name('corporations.venues.notaflows.rotacionar');
+                Route::post('/corporations/{corporation}/venues/{venue}/notaflows/encerrar', [VenueNotaFlowsController::class, 'encerrar'])
+                    ->name('corporations.venues.notaflows.encerrar');
+                Route::post('/notaflows/reconciliar', [VenueNotaFlowsController::class, 'reconciliar'])
+                    ->name('notaflows.reconciliar');
+            });
         });
 
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');

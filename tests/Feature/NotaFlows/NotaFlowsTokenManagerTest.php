@@ -187,6 +187,64 @@ class NotaFlowsTokenManagerTest extends TestCase
         }
     }
 
+    public function test_delegado_envia_somente_seus_escopos(): void
+    {
+        $escopos = [
+            'notas:emitir',
+            'notas:consultar',
+            'certificados:gerir',
+            'organizacoes:gerir',
+            'webhooks:gerir',
+        ];
+
+        config(['notaflows.oauth_scope' => 'organizacoes:provisionar notas:emitir notas:consultar']);
+        $this->fakeToken(fn () => Http::response($this->corpoToken('token-delegado'), 200));
+
+        $principal = NotaFlowsPrincipal::delegado('cliente-delegado', 'segredo-delegado', $escopos);
+
+        $this->assertSame('token-delegado', $this->manager()->token($principal));
+
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) use ($escopos) {
+            $dados = $request->data();
+
+            return $request->isForm()
+                && ($dados['client_id'] ?? null) === 'cliente-delegado'
+                && ($dados['scope'] ?? null) === implode(' ', $escopos)
+                && ! str_contains((string) ($dados['scope'] ?? ''), 'organizacoes:provisionar');
+        });
+    }
+
+    public function test_delegado_sem_escopos_omite_scope(): void
+    {
+        config(['notaflows.oauth_scope' => 'organizacoes:provisionar notas:emitir notas:consultar']);
+        $this->fakeToken(fn () => Http::response($this->corpoToken('token-delegado-sem-escopo'), 200));
+
+        $principal = NotaFlowsPrincipal::delegado('cliente-delegado', 'segredo-delegado');
+
+        $this->assertSame('token-delegado-sem-escopo', $this->manager()->token($principal));
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->isForm()
+            && ! array_key_exists('scope', $request->data()));
+    }
+
+    public function test_revendedor_continua_enviando_oauth_scope(): void
+    {
+        $escopos = 'organizacoes:provisionar notas:emitir notas:consultar';
+        config(['notaflows.oauth_scope' => $escopos]);
+        $this->fakeToken(fn () => Http::response($this->corpoToken('token-revendedor-scope'), 200));
+
+        $principal = NotaFlowsPrincipal::revendedor();
+        $this->assertNull($principal->escopos());
+
+        $this->assertSame('token-revendedor-scope', $this->manager()->token($principal));
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->isForm()
+            && ($request->data()['scope'] ?? null) === $escopos);
+    }
+
     public function test_resposta_sem_access_token(): void
     {
         $this->fakeToken(fn () => Http::response(['token_type' => 'Bearer', 'expires_in' => 900], 200));

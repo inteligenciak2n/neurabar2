@@ -7,6 +7,8 @@ use App\Exceptions\NotaFlows\NotaFlowsRequisicaoInvalidaException;
 use App\Services\NotaFlows\FakeNotaFlowsClient;
 use App\Services\NotaFlows\NotaFlowsClient;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
+use App\Services\NotaFlows\NotaFlowsResposta;
+use App\Services\NotaFlows\NotaFlowsValidadorRequisicao;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -68,5 +70,55 @@ class NotaFlowsValidadorRequisicaoTest extends TestCase
         }
 
         Http::assertNothingSent();
+    }
+
+    public function test_rotas_de_provisionamento_exigem_chave(): void
+    {
+        $uuid = '11111111-1111-4111-8111-111111111111';
+        $clientId = '22222222-2222-4222-8222-222222222222';
+
+        $rotas = [
+            '/v1/organizacoes',
+            "/v1/organizacoes/{$uuid}/credenciais",
+            "/v1/organizacoes/{$uuid}/credenciais/{$clientId}/rotacao",
+        ];
+
+        $principal = NotaFlowsPrincipal::revendedor();
+        $fake = $this->app->make(NotaFlowsContract::class);
+        $this->assertInstanceOf(FakeNotaFlowsClient::class, $fake);
+
+        foreach ($rotas as $rota) {
+            try {
+                NotaFlowsValidadorRequisicao::validar('POST', $rota, ['x' => 1], null);
+                $this->fail("Validador aceitou {$rota} sem chave.");
+            } catch (NotaFlowsRequisicaoInvalidaException $e) {
+                $this->assertSame('chave_idempotencia_ausente', $e->codigo());
+            }
+
+            try {
+                $fake->enviar($principal, 'POST', $rota, ['x' => 1]);
+                $this->fail("Fake aceitou {$rota} sem chave.");
+            } catch (NotaFlowsRequisicaoInvalidaException $e) {
+                $this->assertSame('chave_idempotencia_ausente', $e->codigo());
+            }
+        }
+
+        $this->assertSame([], $fake->requisicoes());
+
+        foreach ($rotas as $rota) {
+            $fake->responder('POST', $rota, new NotaFlowsResposta(200, ['dados' => []]));
+
+            $resposta = $fake->enviar($principal, 'POST', $rota, ['x' => 1], 'chave-valida-123');
+
+            $this->assertSame(200, $resposta->status());
+        }
+
+        $recebidas = $fake->requisicoes();
+        $this->assertCount(3, $recebidas);
+
+        foreach ($recebidas as $indice => $requisicao) {
+            $this->assertSame($rotas[$indice], $requisicao['caminho']);
+            $this->assertSame('chave-valida-123', $requisicao['chaveIdempotencia']);
+        }
     }
 }
