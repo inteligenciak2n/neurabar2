@@ -1,6 +1,6 @@
 # fase-1 — Conectividade NotaFlows (OAuth2 + cliente HTTP) (plano detalhado)
 
-> **Status: Planejada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Em revisão** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-1). Depende de: nenhuma fase. Base normativa: RD1, RD2, RD10 (só o princípio de segredo não logado), RD13 (formato de chave), RD16 (escopos citados, não implementados); padrão `PaymentGatewayContract` + Real + Fake (`app/Providers/AppServiceProvider.php`); aprendizados do `AGENTS.md` (contrato+fake+real; boot seguro fora de local/testing; `Http` com `PendingRequest`).
 

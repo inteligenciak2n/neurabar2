@@ -1,19 +1,50 @@
 <?php
 
+$baseUrl = rtrim((string) env('NOTA_FLOWS_BASE_URL', 'https://api.nota-flows.com'), '/');
+$tokenUrl = env('NOTA_FLOWS_TOKEN_URL');
+
 return [
 
     /*
     |--------------------------------------------------------------------------
-    | Nota Flows API Key
+    | Nota Flows API
     |--------------------------------------------------------------------------
     |
-    | This value is the API key used to authenticate with the Nota Flows service.
-    | It is retrieved from the environment variable 'NOTA_FLOWS_API_KEY_REVENDEDOR'.
+    | driver: null -> fake em local/testing, real nos demais ambientes.
+    | base_url é o host sem /api; api_prefix é o prefixo das rotas /v1/...
+    | token_url fica fora do prefixo /api (derivado de base_url quando vazio).
+    | contract_version é pinada contra docs/plans/notaflows/contracts/.
     |
     */
 
-    'base_url' => env('NOTA_FLOWS_BASE_URL', 'https://api.nota-flows.com'),
-    'client_id' => env('NOTA_FLOWS_CLIENT_ID_REVENDEDOR', null),
-    'client_secret' => env('NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR', null),
+    'driver' => env('NOTA_FLOWS_DRIVER'),
+
+    'base_url' => $baseUrl,
+
+    'api_prefix' => '/api',
+
+    'token_url' => $tokenUrl !== null && $tokenUrl !== ''
+        ? (string) $tokenUrl
+        : ($baseUrl !== '' ? $baseUrl.'/oauth/token' : ''),
+
+    'client_id' => env('NOTA_FLOWS_CLIENT_ID_REVENDEDOR'),
+
+    'client_secret' => env('NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR'),
+
+    'contract_version' => '2.0.0',
+
+    'timeout_segundos' => (int) env('NOTA_FLOWS_TIMEOUT', 30),
+
+    'connect_timeout_segundos' => (int) env('NOTA_FLOWS_CONNECT_TIMEOUT', 5),
+
+    'retry_tentativas' => (int) env('NOTA_FLOWS_RETRY_TENTATIVAS', 3),
+
+    'retry_base_ms' => (int) env('NOTA_FLOWS_RETRY_BASE_MS', 200),
+
+    'retry_max_ms' => (int) env('NOTA_FLOWS_RETRY_MAX_MS', 5000),
+
+    'token_margem_segundos' => 60,
+
+    'cache_store' => env('NOTA_FLOWS_CACHE_STORE'),
 
 ];

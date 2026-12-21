@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\NotaFlows\NotaFlowsContract;
 use App\Contracts\Sms\SmsProviderContract;
 use App\Contracts\Subscription\PaymentGatewayContract;
 use App\Enums\ProfileEnum;
@@ -14,6 +15,8 @@ use App\Listeners\Billing\RecordOrderModuleUsage;
 use App\Listeners\Billing\RecordServiceRequestUsage;
 use App\Listeners\Kitchen\BroadcastNewOrderByStation;
 use App\Models\User;
+use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsClient;
 use App\Services\Sms\FakeSmsProvider;
 use App\Services\Sms\TwilioSmsProvider;
 use App\Services\Subscription\AsaasPaymentGateway;
@@ -42,6 +45,10 @@ class AppServiceProvider extends ServiceProvider
         // Lazy: only resolves (and only throws if Twilio credentials are missing) once
         // something actually requests SmsProviderContract, instead of on every boot.
         $this->app->bind(SmsProviderContract::class, fn () => $this->app->make($this->resolveSmsProvider()));
+
+        // Lazy e não-singleton: não derruba o boot de quem não usa NotaFlows e não
+        // retém credencial delegada entre requests/testes (P4).
+        $this->app->bind(NotaFlowsContract::class, fn () => $this->app->make($this->resolveNotaFlowsDriver()));
 
         $this->app->singleton(TwilioClient::class, fn () => new TwilioClient(
             config('services.twilio.sid'),
@@ -108,6 +115,70 @@ class AppServiceProvider extends ServiceProvider
         }
 
         return config('sms.provider') ?: FakeSmsProvider::class;
+    }
+
+    /**
+     * Resolve the configured NotaFlows driver implementation.
+     *
+     * Null -> fake em local/testing, real nos demais ambientes. Fora de
+     * local/testing o fake é recusado e o real exige base_url/client_id/
+     * client_secret; a mensagem cita apenas os nomes das variáveis.
+     *
+     * @return class-string<NotaFlowsContract>
+     */
+    private function resolveNotaFlowsDriver(): string
+    {
+        $isLocal = $this->app->environment(['local', 'testing']);
+        $driver = config('notaflows.driver');
+
+        if ($driver === null || $driver === '') {
+            if ($isLocal) {
+                return FakeNotaFlowsClient::class;
+            }
+
+            $driver = 'real';
+        }
+
+        return match ($driver) {
+            'fake' => $isLocal
+                ? FakeNotaFlowsClient::class
+                : throw new RuntimeException('NOTA_FLOWS_DRIVER=fake não é permitido fora de local/testing.'),
+            'real' => $this->resolveNotaFlowsRealDriver($isLocal),
+            default => throw new RuntimeException(sprintf(
+                'NOTA_FLOWS_DRIVER inválido [%s]: use real, fake ou vazio.',
+                is_scalar($driver) ? (string) $driver : 'valor inválido',
+            )),
+        };
+    }
+
+    /**
+     * @return class-string<NotaFlowsContract>
+     */
+    private function resolveNotaFlowsRealDriver(bool $isLocal): string
+    {
+        if (! $isLocal) {
+            $faltando = [];
+
+            if (blank(config('notaflows.base_url'))) {
+                $faltando[] = 'NOTA_FLOWS_BASE_URL';
+            }
+
+            if (blank(config('notaflows.client_id'))) {
+                $faltando[] = 'NOTA_FLOWS_CLIENT_ID_REVENDEDOR';
+            }
+
+            if (blank(config('notaflows.client_secret'))) {
+                $faltando[] = 'NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR';
+            }
+
+            if ($faltando !== []) {
+                throw new RuntimeException(
+                    'NOTA_FLOWS_DRIVER=real exige '.implode(', ', $faltando).' configurados fora de local/testing.'
+                );
+            }
+        }
+
+        return NotaFlowsClient::class;
     }
 
     /**
