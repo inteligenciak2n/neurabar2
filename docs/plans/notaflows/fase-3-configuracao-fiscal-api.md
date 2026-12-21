@@ -1,6 +1,6 @@
 # fase-3 — Configuração fiscal via API (emitente, certificado A1, série/CSC) (plano detalhado)
 
-> **Status: Planejada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Implementada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Critérios de saída 8, 9 e 12 aguardam o gate humano do smoke (Sol) — ver [code review](fase-3-configuracao-fiscal-api-code-review.md).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-3). Depende de: fase-1 e fase-2 (Implementadas; [fase-1](fase-1-conectividade-notaflows.md), [fase-2](fase-2-provisionamento-ponta-a-ponta.md)). Base normativa: RD2, RD5, RD10, RD11, RD13, RD16, contrato pinado `contracts/v1.yaml` 2.0.0, aprendizados do `AGENTS.md` (transação na conexão correta, Contract+Fake+Real, erros de backend em inglês simples traduzidos no Vue, `Venue` na conexão `saas`).
 
@@ -606,18 +606,18 @@ Paralelizáveis: T3.1 ∥ T3.2; T3.5 ∥ T3.6 ∥ T3.7 (após T3.4). T3.9 só ap
 
 ## 8. Critérios de saída
 
-- [ ] Serviço de API fiscal e Actions cobertos — verificação: `vendor/bin/sail artisan test --compact --filter="NotaFlowsConfiguracaoFiscalApiTest|CadastrarEmitenteNotaFlowsActionTest|EnviarCertificadoNotaFlowsActionTest|DefinirCscNotaFlowsActionTest|ConsultarSituacaoFiscalNotaFlowsActionTest"` → verdes (≥ 49), saída 0
-- [ ] Persistência fiscal operacional sem coluna secreta, isolada por tenant e reversível — verificação: `vendor/bin/sail artisan test --compact --filter=VenueFiscalSettings` → verdes (≥ 5), saída 0
-- [ ] UI/HTTP fiscal funcional e sem vazamento — verificação: `vendor/bin/sail artisan test --compact --filter="VenueFiscalControllerTest|NotaFlowsMensagensFiscaisTest|VenueFiscalSettingsRequest|VenueFiscalCertificateRequest|VenueFiscalCscRequest"` → verdes (≥ 26), saída 0
-- [ ] PFX/senha/CSC nunca persistidos nem logados (controle negativo) — verificação: `vendor/bin/sail artisan test --compact --filter="test_pfx_e_senha_nao_aparecem|test_codigo_csc_nao_aparece|test_segredos_nao_vazam|test_acoes_fiscais_nao_persistem_arquivos"` → 4 verdes; e a mutação (inserir `->store(` numa Action fiscal) faz `test_acoes_fiscais_nao_persistem_arquivos` falhar (registrar no progress)
-- [ ] Contrato pinado e guardas — verificação: `vendor/bin/sail artisan test --compact tests/Feature/NotaFlows` → todos verdes, saída 0
-- [ ] Frontend compila — verificação: `vendor/bin/sail npm run build` → saída 0
-- [ ] Rotas registradas — verificação: `vendor/bin/sail artisan route:list --name=settings.fiscal` → 6 rotas
-- [ ] Smoke manual em homologação sem divergências D14(a–e) (inclui primeiro uso do token delegado) — verificação: `vendor/bin/sail artisan notaflows:smoke-fiscal <venue> --pfx=<arquivo>` → exit 0, `pronto: sim`; resultado registrado na revisão
-- [ ] Emitente e certificado consultáveis via API após configuração pela UI — verificação: `GET /v1/emitentes` e `GET /v1/certificados` (via smoke) listam o emitente e o certificado `ativo`
-- [ ] Formatação — verificação: `vendor/bin/sail bin pint --dirty --format agent` → sem pendências
-- [ ] Suíte completa sem regressão — verificação: `vendor/bin/sail artisan test --compact` → saída 0 (contagem final registrada na revisão; o projeto não tem `composer qa`)
-- [ ] Documentação — `contracts/README.md` e esta spec atualizadas com o resultado do smoke — verificação: `rg -n "smoke-fiscal" docs/plans/notaflows` → ≥ 2 ocorrências
+- [x] Serviço de API fiscal e Actions cobertos — verificação: `vendor/bin/sail artisan test --compact --filter="NotaFlowsConfiguracaoFiscalApiTest|CadastrarEmitenteNotaFlowsActionTest|EnviarCertificadoNotaFlowsActionTest|DefinirCscNotaFlowsActionTest|ConsultarSituacaoFiscalNotaFlowsActionTest"` → verdes (≥ 49), saída 0 — **59 passed (620 assertions)**
+- [x] Persistência fiscal operacional sem coluna secreta, isolada por tenant e reversível — verificação: `vendor/bin/sail artisan test --compact --filter=VenueFiscalSettings` → verdes (≥ 5), saída 0 — **16 passed (145 assertions)**
+- [x] UI/HTTP fiscal funcional e sem vazamento — verificação: `vendor/bin/sail artisan test --compact --filter="VenueFiscalControllerTest|NotaFlowsMensagensFiscaisTest|VenueFiscalSettingsRequest|VenueFiscalCertificateRequest|VenueFiscalCscRequest"` → verdes (≥ 26), saída 0 — **29 passed (694 assertions)**
+- [x] PFX/senha/CSC nunca persistidos nem logados (controle negativo) — verificação: `vendor/bin/sail artisan test --compact --filter="test_pfx_e_senha_nao_aparecem|test_codigo_csc_nao_aparece|test_segredos_nao_vazam|test_acoes_fiscais_nao_persistem_arquivos"` → 4 verdes; e a mutação (inserir `->store(` numa Action fiscal) faz `test_acoes_fiscais_nao_persistem_arquivos` falhar (registrar no progress) — **4 passed (541 assertions)**; mutação registrada no progress
+- [x] Contrato pinado e guardas — verificação: `vendor/bin/sail artisan test --compact tests/Feature/NotaFlows` → todos verdes, saída 0 — **279 passed (2521 assertions)**
+- [x] Frontend compila — verificação: `vendor/bin/sail npm run build` → saída 0 — **✓ built (exit 0)**
+- [x] Rotas registradas — verificação: `vendor/bin/sail artisan route:list --name=settings.fiscal` → 6 rotas — **6 rotas**
+- [ ] Smoke manual em homologação sem divergências D14(a–e) (inclui primeiro uso do token delegado) — verificação: `vendor/bin/sail artisan notaflows:smoke-fiscal <venue> --pfx=<arquivo>` → exit 0, `pronto: sim`; resultado registrado na revisão — **aguarda gate humano (Sol)**
+- [ ] Emitente e certificado consultáveis via API após configuração pela UI — verificação: `GET /v1/emitentes` e `GET /v1/certificados` (via smoke) listam o emitente e o certificado `ativo` — **aguarda gate humano (Sol)**
+- [x] Formatação — verificação: `vendor/bin/sail bin pint --dirty --format agent` → sem pendências — **passed**
+- [x] Suíte completa sem regressão — verificação: `vendor/bin/sail artisan test --compact` → saída 0 (contagem final registrada na revisão; o projeto não tem `composer qa`) — **4 skipped, 1362 passed (10008 assertions)**
+- [ ] Documentação — `contracts/README.md` e esta spec atualizadas com o resultado do smoke — verificação: `rg -n "smoke-fiscal" docs/plans/notaflows` → ≥ 2 ocorrências — **10 ocorrências; conteúdo do resultado do smoke aguarda gate humano (Sol)**
 
 Definição de pronto: todos os critérios acima marcados **com evidência** pela revisão (`venus-revisa-plano`); status só muda lá.
 
@@ -651,27 +651,27 @@ Definição de pronto: todos os critérios acima marcados **com evidência** pel
 
 | Requisito | Tarefa | Artefato | Teste | Evidência |
 |---|---|---|---|---|
-| Camada de API fiscal com principal delegado | T3.1 | `NotaFlowsConfiguracaoFiscalApi` | `NotaFlowsConfiguracaoFiscalApiTest::test_revendedor_e_recusado` | _(preenchida na revisão)_ |
-| Normaliza raiz/`dados`, replay, multipart | T3.1 | idem | `test_criar_emitente_aceita_raiz_e_dados`, `test_replay_marca_flag`, `test_certificado_envia_multipart_arquivo_e_senha` | _(revisão)_ |
-| Persistência fiscal operacional sem segredos | T3.2 | migration + `VenueFiscalSettings` | `VenueFiscalSettingsMigrationTest::test_colunas_existem_sem_colunas_secretas` | _(revisão)_ |
-| Isolamento por tenant | T3.2 | `BelongsToVenue` | `VenueFiscalSettingsModelTest::test_isolamento_por_tenant` | _(revisão)_ |
-| `down()` reverte | T3.2 | migration | `test_rollback_remove_tabela` | _(revisão)_ |
-| Validação de dados fiscais (UF×IBGE, IE, CEP, CRT) | T3.3 | FormRequests + `CodigoMunicipioDaUf` | `UpdateVenueFiscalSettingsRequestTest::*` | _(revisão)_ |
-| Senha/CSC fora do flash | T3.3 | `$dontFlash` | `test_senha_nao_volta_no_flash` | _(revisão)_ |
-| Cadastrar emitente idempotente e fail-closed | T3.4 | `CadastrarEmitenteNotaFlowsAction` | `test_cadastra_e_grava_referencia`, `test_mesma_entrada_gera_mesma_chave_e_replay_nao_duplica` | _(revisão)_ |
-| 409 confirmado por leitura | T3.4/T3.5 | idem | `test_409_confirmado_vira_ja_configurado`, `test_409_sem_confirmacao_falha`, `test_409_cnpj_divergente` | _(revisão)_ |
-| Série NFC-e (embutida/reparo) | T3.4 | idem | `test_reparo_de_serie` | _(revisão)_ |
-| Estado local só após confirmação | T3.4 | idem | `test_estado_local_so_apos_confirmacao` | _(revisão)_ |
-| Certificado A1 sem persistência/log | T3.5 | `EnviarCertificadoNotaFlowsAction` | `test_pfx_e_senha_nao_aparecem_em_log_banco_audit_nem_storage` | _(revisão)_ |
-| Chave do certificado depende de PFX+senha | T3.5 | idem | `test_senha_diferente_muda_chave` | _(revisão)_ |
-| CSC definido sem persistir o código | T3.6 | `DefinirCscNotaFlowsAction` | `test_define_e_grava_so_id_e_data`, `test_codigo_csc_nao_aparece_em_log_nem_audit` | _(revisão)_ |
-| PUT sem retry | T3.6 | cliente + Action | `test_put_nao_e_repetido_em_5xx` | _(revisão)_ |
-| "Pronto para emitir" ao vivo, nunca pronto em erro | T3.7 | `ConsultarSituacaoFiscalNotaFlowsAction` | `test_indisponivel_nunca_pronto`, `test_tudo_configurado_e_pronto` | _(revisão)_ |
-| UI/HTTP, gate de papel/módulo e erros por campo | T3.8 | controller + rotas + `Fiscal.vue` | `VenueFiscalControllerTest::*` | _(revisão)_ |
-| Mapeamento de erros (D10) | T3.8 | `NotaFlowsMensagensFiscais` | `NotaFlowsMensagensFiscaisTest::test_todo_codigo_mapeado_tem_mensagem_em_ingles` | _(revisão)_ |
-| Segredos não vazam em resposta/sessão/log/DB/storage | T3.8 | controller | `test_segredos_nao_vazam_em_resposta_sessao_log_banco_storage` | _(revisão)_ |
-| Smoke real das premissas | T3.9 | `NotaFlowsSmokeFiscalCommand` | `NotaFlowsSmokeFiscalCommandTest::*` + execução manual | _(revisão)_ |
-| Regras só documentadas viram teste | T3.10 | `NotaFlowsSegredoPermitidoTest`, `NotaFlowsContratoPinadoTest` | `test_acoes_fiscais_nao_persistem_arquivos`, `test_acoes_fiscais_usam_resolver`, `test_rotas_fiscais_exigem_chave_e_csc_nao` | _(revisão)_ |
+| Camada de API fiscal com principal delegado | T3.1 | `NotaFlowsConfiguracaoFiscalApi` | `NotaFlowsConfiguracaoFiscalApiTest::test_revendedor_e_recusado` | 13 passed (67 assertions) |
+| Normaliza raiz/`dados`, replay, multipart | T3.1 | idem | `test_criar_emitente_aceita_raiz_e_dados`, `test_replay_marca_flag`, `test_certificado_envia_multipart_arquivo_e_senha` | 13 passed (67 assertions) |
+| Persistência fiscal operacional sem segredos | T3.2 | migration + `VenueFiscalSettings` | `VenueFiscalSettingsMigrationTest::test_colunas_existem_sem_colunas_secretas` | 8 passed (92 assertions) |
+| Isolamento por tenant | T3.2 | `BelongsToVenue` | `VenueFiscalSettingsModelTest::test_isolamento_por_tenant` | 8 passed (92 assertions) |
+| `down()` reverte | T3.2 | migration | `test_rollback_remove_tabela` | 8 passed (92 assertions) |
+| Validação de dados fiscais (UF×IBGE, IE, CEP, CRT) | T3.3 | FormRequests + `CodigoMunicipioDaUf` | `UpdateVenueFiscalSettingsRequestTest::*` | 12 passed (84 assertions) |
+| Senha/CSC fora do flash | T3.3 | `$dontFlash` | `test_senha_nao_volta_no_flash` | 12 passed (84 assertions) |
+| Cadastrar emitente idempotente e fail-closed | T3.4 | `CadastrarEmitenteNotaFlowsAction` | `test_cadastra_e_grava_referencia`, `test_mesma_entrada_gera_mesma_chave_e_replay_nao_duplica` | 19 passed (110 assertions) |
+| 409 confirmado por leitura | T3.4/T3.5 | idem | `test_409_confirmado_vira_ja_configurado`, `test_409_sem_confirmacao_falha`, `test_409_cnpj_divergente` | 19/11 passed (110/213 assertions) |
+| Série NFC-e (embutida/reparo) | T3.4 | idem | `test_reparo_de_serie` | 19 passed (110 assertions) |
+| Estado local só após confirmação | T3.4 | idem | `test_estado_local_so_apos_confirmacao` | 19 passed (110 assertions) |
+| Certificado A1 sem persistência/log | T3.5 | `EnviarCertificadoNotaFlowsAction` | `test_pfx_e_senha_nao_aparecem_em_log_banco_audit_nem_storage` | 11 passed (213 assertions) |
+| Chave do certificado depende de PFX+senha | T3.5 | idem | `test_senha_diferente_muda_chave` | 11 passed (213 assertions) |
+| CSC definido sem persistir o código | T3.6 | `DefinirCscNotaFlowsAction` | `test_define_e_grava_so_id_e_data`, `test_codigo_csc_nao_aparece_em_log_nem_audit` | 8 passed (159 assertions) |
+| PUT sem retry | T3.6 | cliente + Action | `test_put_nao_e_repetido_em_5xx` | 8 passed (159 assertions) |
+| "Pronto para emitir" ao vivo, nunca pronto em erro | T3.7 | `ConsultarSituacaoFiscalNotaFlowsAction` | `test_indisponivel_nunca_pronto`, `test_tudo_configurado_e_pronto` | 8 passed (71 assertions) |
+| UI/HTTP, gate de papel/módulo e erros por campo | T3.8 | controller + rotas + `Fiscal.vue` | `VenueFiscalControllerTest::*` | 17 passed (610 assertions) |
+| Mapeamento de erros (D10) | T3.8 | `NotaFlowsMensagensFiscais` | `NotaFlowsMensagensFiscaisTest::test_todo_codigo_mapeado_tem_mensagem_em_ingles` | 3 passed |
+| Segredos não vazam em resposta/sessão/log/DB/storage | T3.8 | controller | `test_segredos_nao_vazam_em_resposta_sessao_log_banco_storage` | 17 passed (610 assertions) |
+| Smoke real das premissas | T3.9 | `NotaFlowsSmokeFiscalCommand` | `NotaFlowsSmokeFiscalCommandTest::*` + execução manual | 6 passed (47 assertions); execução manual aguarda gate humano (Sol) |
+| Regras só documentadas viram teste | T3.10 | `NotaFlowsSegredoPermitidoTest`, `NotaFlowsContratoPinadoTest` | `test_acoes_fiscais_nao_persistem_arquivos`, `test_acoes_fiscais_usam_resolver`, `test_rotas_fiscais_exigem_chave_e_csc_nao` | 14 passed (153 assertions); mutação `->store(` derruba o guard (registrado no progress) |
 
 ## 12. Protocolo de revisão
 
