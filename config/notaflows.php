@@ -34,6 +34,17 @@ return [
     // Escopos pedidos no POST /oauth/token (separados por espaço). Vazio/ausente omite o campo.
     'oauth_scope' => env('NOTA_FLOWS_OAUTH_SCOPE', 'organizacoes:provisionar notas:emitir notas:consultar'),
 
+    // Escopos do vínculo e da credencial delegada (RD16; sem organizacoes:provisionar).
+    'escopos_vinculo' => [
+        'notas:emitir',
+        'notas:consultar',
+        'certificados:gerir',
+        'organizacoes:gerir',
+        'webhooks:gerir',
+    ],
+
+    'nome_credencial_delegada' => 'neurabar-integracao',
+
     'contract_version' => '2.0.0',
 
     'timeout_segundos' => (int) env('NOTA_FLOWS_TIMEOUT', 30),

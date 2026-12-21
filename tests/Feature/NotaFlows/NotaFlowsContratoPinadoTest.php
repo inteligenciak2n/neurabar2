@@ -66,47 +66,99 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
     public function test_rotas_que_exigem_chave_tem_idempotency_key_no_spec(): void
     {
-        $this->assertCount(7, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertCount(10, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
 
-        $spec = $this->spec('v1.yaml');
-        $paths = $spec['paths'] ?? [];
-        $this->assertIsArray($paths);
+        $specs = [
+            'v1.yaml' => $this->spec('v1.yaml'),
+            'v1-revendedor.yaml' => $this->spec('v1-revendedor.yaml'),
+        ];
 
         foreach (NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA as $padrao) {
             $alvo = $this->normalizarPlaceholders($padrao);
-            $operacoes = null;
+            $post = null;
+            $spec = null;
 
-            foreach ($paths as $caminhoSpec => $operacoesSpec) {
-                if ($this->normalizarPlaceholders((string) $caminhoSpec) === $alvo) {
-                    $operacoes = $operacoesSpec;
-                    break;
+            foreach ($specs as $specCandidato) {
+                $paths = $specCandidato['paths'] ?? [];
+                $this->assertIsArray($paths);
+
+                foreach ($paths as $caminhoSpec => $operacoesSpec) {
+                    if ($this->normalizarPlaceholders((string) $caminhoSpec) === $alvo
+                        && is_array($operacoesSpec)
+                        && is_array($operacoesSpec['post'] ?? null)) {
+                        $post = $operacoesSpec['post'];
+                        $spec = $specCandidato;
+                        break 2;
+                    }
                 }
             }
 
-            $this->assertIsArray($operacoes, "Rota {$padrao} não existe em v1.yaml.");
-
-            $post = $operacoes['post'] ?? null;
-            $this->assertIsArray($post, "Rota {$padrao} sem operação post em v1.yaml.");
-            $this->assertStringContainsString(
-                'Idempotency-Key',
-                (string) ($post['description'] ?? ''),
-                "Descrição de {$padrao} não menciona Idempotency-Key.",
-            );
-
-            $parametros = json_encode($post['parameters'] ?? []);
-            $this->assertStringContainsString(
-                'IdempotencyKey',
-                (string) $parametros,
-                "Parâmetros de {$padrao} não referenciam IdempotencyKey.",
+            $this->assertIsArray($post, "Rota {$padrao} sem operação post nos specs pinados.");
+            $this->assertIsArray($spec);
+            $this->assertTrue(
+                $this->postTemIdempotencyKeyObrigatoria($post, $spec),
+                "Rota {$padrao} não exige Idempotency-Key no spec pinado.",
             );
         }
 
-        $componente = $spec['components']['parameters']['IdempotencyKey'] ?? null;
-        $this->assertIsArray($componente);
-        $this->assertSame('Idempotency-Key', $componente['name'] ?? null);
-        $this->assertTrue($componente['required'] ?? false);
-        $this->assertSame('^[A-Za-z0-9._:-]{8,128}$', $componente['schema']['pattern'] ?? null);
+        foreach ($specs as $arquivo => $spec) {
+            $componente = $spec['components']['parameters']['IdempotencyKey'] ?? null;
+            $this->assertIsArray($componente, "Componente IdempotencyKey ausente em {$arquivo}.");
+            $this->assertSame('Idempotency-Key', $componente['name'] ?? null);
+            $this->assertSame('header', $componente['in'] ?? null);
+            $this->assertTrue($componente['required'] ?? false);
+            $this->assertSame('^[A-Za-z0-9._:-]{8,128}$', $componente['schema']['pattern'] ?? null);
+        }
+
         $this->assertSame('/^[A-Za-z0-9._:-]{8,128}$/', NotaFlowsValidadorRequisicao::FORMATO_CHAVE_IDEMPOTENCIA);
+    }
+
+    /**
+     * @param  array<string, mixed>  $post
+     * @param  array<string, mixed>  $spec
+     */
+    private function postTemIdempotencyKeyObrigatoria(array $post, array $spec): bool
+    {
+        $parametros = $post['parameters'] ?? [];
+
+        if (! is_array($parametros)) {
+            return false;
+        }
+
+        foreach ($parametros as $parametro) {
+            if (! is_array($parametro)) {
+                continue;
+            }
+
+            $ref = $parametro['$ref'] ?? null;
+
+            if (is_string($ref)) {
+                $nome = substr($ref, strrpos($ref, '/') + 1);
+                $definicao = $spec['components']['parameters'][$nome] ?? null;
+
+                if (is_array($definicao)
+                    && ($definicao['name'] ?? null) === 'Idempotency-Key'
+                    && ($definicao['in'] ?? null) === 'header'
+                    && ($definicao['required'] ?? false) === true) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (($parametro['name'] ?? null) === 'Idempotency-Key'
+                && ($parametro['in'] ?? null) === 'header'
+                && ($parametro['required'] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function test_hash_dos_contratos_pinados_nao_mudou(): void
+    {
+        $this->test_hashes_conferem();
     }
 
     public function test_rotas_do_smoke_existem_nos_specs(): void

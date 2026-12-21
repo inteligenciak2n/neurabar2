@@ -73,7 +73,7 @@ final class NotaFlowsTokenManager
                 return $token;
             }
 
-            [$accessToken, $expiresIn] = $this->solicitarToken($tokenUrl, $clientId, $clientSecret);
+            [$accessToken, $expiresIn] = $this->solicitarToken($tokenUrl, $principal);
 
             $margem = (int) config('notaflows.token_margem_segundos', 60);
             $ttl = min($expiresIn - $margem, 840);
@@ -138,10 +138,12 @@ final class NotaFlowsTokenManager
     /**
      * @return array{0: string, 1: int}
      */
-    private function solicitarToken(string $tokenUrl, string $clientId, string $clientSecret): array
+    private function solicitarToken(string $tokenUrl, NotaFlowsPrincipal $principal): array
     {
         $maxTentativas = max(1, (int) config('notaflows.retry_tentativas', 3));
         $transientes = 0;
+        $clientId = trim($principal->clientId());
+        $clientSecret = $principal->clientSecret();
 
         $dadosToken = [
             'grant_type' => 'client_credentials',
@@ -149,10 +151,10 @@ final class NotaFlowsTokenManager
             'client_secret' => $clientSecret,
         ];
 
-        $oauthScope = config('notaflows.oauth_scope');
+        $escopo = $this->escopoDoPrincipal($principal);
 
-        if (is_string($oauthScope) && trim($oauthScope) !== '') {
-            $dadosToken['scope'] = $oauthScope;
+        if ($escopo !== null) {
+            $dadosToken['scope'] = $escopo;
         }
 
         while (true) {
@@ -213,6 +215,28 @@ final class NotaFlowsTokenManager
 
             throw $excecao;
         }
+    }
+
+    private function escopoDoPrincipal(NotaFlowsPrincipal $principal): ?string
+    {
+        if ($principal->tipo() === NotaFlowsPrincipalTipo::Delegado) {
+            $escopos = $principal->escopos();
+
+            if ($escopos === null || $escopos === []) {
+                return null;
+            }
+
+            $limpos = array_values(array_filter(
+                array_map(static fn ($escopo): string => trim((string) $escopo), $escopos),
+                static fn (string $escopo): bool => $escopo !== '',
+            ));
+
+            return $limpos === [] ? null : implode(' ', $limpos);
+        }
+
+        $oauthScope = config('notaflows.oauth_scope');
+
+        return is_string($oauthScope) && trim($oauthScope) !== '' ? $oauthScope : null;
     }
 
     /**

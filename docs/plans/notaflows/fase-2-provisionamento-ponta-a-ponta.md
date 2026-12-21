@@ -1,6 +1,6 @@
 # fase-2 — Provisionamento ponta a ponta (organização + credencial delegada) (plano detalhado)
 
-> **Status: Planejada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Em revisão** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-2). Depende de: fase-1 (Implementada; [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md)). Base normativa: RD1, RD2, RD10, RD11, RD13, RD16 (fechadas na seção 3), contrato pinado `contracts/v1-revendedor.yaml` 2.0.0, aprendizados do `AGENTS.md` (transação na conexão correta, Contract+Fake+Real, mensagens de erro em inglês simples no backend).
 

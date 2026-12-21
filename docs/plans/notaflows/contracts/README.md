@@ -16,6 +16,17 @@ Arquivos obtidos de `https://api.nota-flows.com/docs/openapi/` em 2026-12-21:
 - **revendedor** — credencial da config (`NOTA_FLOWS_CLIENT_ID_REVENDEDOR` / `NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR`); provisiona e reconcilia organizações.
 - **delegado** — credencial delegada de um venue, fornecida por chamada (`NotaFlowsPrincipal::delegado()`); a fase-2 a persiste criptografada e a decripta para uso.
 
+## Rotas da fase-2 (provisionamento)
+
+- `POST /v1/organizacoes` (Idempotency-Key obrigatória)
+- `POST /v1/organizacoes/{uuid}/credenciais` (Idempotency-Key obrigatória)
+- `GET /v1/organizacoes/{uuid}/credenciais`
+- `POST /v1/organizacoes/{uuid}/credenciais/{clientId}/rotacao` (Idempotency-Key obrigatória)
+- `DELETE /v1/organizacoes/{uuid}/vinculo`
+- `GET /v1/revendedor/organizacoes` (paginação `proximo_apos_id`/`apos_id`, a confirmar no smoke)
+
+Premissa (D-5): a resposta de `POST .../credenciais` é `RespostaGenerica` (`{dados: object}`); `client_id`, `client_secret` e `segredo_disponivel` são aceitos em `dados.*` ou na raiz; os nomes reais dos campos serão confirmados no smoke de homologação.
+
 ## Como atualizar o contrato
 
 1. Ler o changelog em `https://api.nota-flows.com/docs/changelog` e baixar os dois YAML de `https://api.nota-flows.com/docs/openapi/`.

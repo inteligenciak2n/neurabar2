@@ -13,10 +13,14 @@ use LogicException;
  */
 final readonly class NotaFlowsPrincipal
 {
+    /**
+     * @param  list<string>|null  $escopos
+     */
     public function __construct(
         private NotaFlowsPrincipalTipo $tipo,
         private string $clientId,
         private string $clientSecret,
+        private ?array $escopos = null,
     ) {}
 
     public static function revendedor(): self
@@ -28,9 +32,12 @@ final readonly class NotaFlowsPrincipal
         );
     }
 
-    public static function delegado(string $clientId, string $clientSecret): self
+    /**
+     * @param  list<string>|null  $escopos
+     */
+    public static function delegado(string $clientId, string $clientSecret, ?array $escopos = null): self
     {
-        return new self(NotaFlowsPrincipalTipo::Delegado, $clientId, $clientSecret);
+        return new self(NotaFlowsPrincipalTipo::Delegado, $clientId, $clientSecret, $escopos);
     }
 
     public function tipo(): NotaFlowsPrincipalTipo
@@ -46,6 +53,14 @@ final readonly class NotaFlowsPrincipal
     public function clientSecret(): string
     {
         return $this->clientSecret;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function escopos(): ?array
+    {
+        return $this->escopos;
     }
 
     public function rotulo(): string
