@@ -45,6 +45,16 @@ return [
         'webhooks:gerir',
     ],
 
+    // Escopos concedíveis à credencial delegada (RD16; sem organizacoes:provisionar,
+    // que é pré-condição do vínculo mas não é concedível à credencial: 422 escopo_nao_permitido).
+    'escopos_credencial_delegada' => [
+        'notas:emitir',
+        'notas:consultar',
+        'certificados:gerir',
+        'organizacoes:gerir',
+        'webhooks:gerir',
+    ],
+
     'nome_credencial_delegada' => 'neurabar-integracao',
 
     'contract_version' => '2.0.0',

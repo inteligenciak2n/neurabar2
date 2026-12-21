@@ -303,7 +303,7 @@ final class ProvisionarOrganizacaoNotaFlowsAction
                 $organizacaoUuid,
                 $chaveCredencial,
                 $nomeCredencial,
-                $vinculo->escopos ?? $this->escoposDoVinculo(),
+                $this->escoposDaCredencialDelegada(),
             );
         } catch (NotaFlowsConflitoException $e) {
             if ($e->codigo() !== 'credencial_nome_duplicado') {
@@ -487,6 +487,22 @@ final class ProvisionarOrganizacaoNotaFlowsAction
     private function escoposDoVinculo(): array
     {
         $escopos = config('notaflows.escopos_vinculo', []);
+
+        if (! is_array($escopos)) {
+            return [];
+        }
+
+        return array_values(array_map(static fn ($escopo): string => (string) $escopo, $escopos));
+    }
+
+    /**
+     * Escopos concedíveis à credencial delegada (5 do MLP, sem `organizacoes:provisionar`).
+     *
+     * @return list<string>
+     */
+    private function escoposDaCredencialDelegada(): array
+    {
+        $escopos = config('notaflows.escopos_credencial_delegada', []);
 
         if (! is_array($escopos)) {
             return [];

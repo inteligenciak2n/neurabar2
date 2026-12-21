@@ -45,13 +45,13 @@ class CredencialResolverTest extends TestCase
         $this->assertSame($clientId, $principal->clientId());
         $this->assertSame($segredo, $principal->clientSecret());
         $this->assertSame([
-            'organizacoes:provisionar',
             'notas:emitir',
             'notas:consultar',
             'certificados:gerir',
             'organizacoes:gerir',
             'webhooks:gerir',
         ], $principal->escopos());
+        $this->assertNotContains('organizacoes:provisionar', (array) $principal->escopos());
     }
 
     public function test_isolamento_entre_venues(): void

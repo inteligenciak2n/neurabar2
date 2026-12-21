@@ -39,6 +39,14 @@ final class NotaFlowsCredencialResolver
             );
         }
 
-        return NotaFlowsPrincipal::delegado($clientId, $clientSecret, $vinculo->escopos);
+        $escopos = config('notaflows.escopos_credencial_delegada', []);
+
+        if (! is_array($escopos)) {
+            $escopos = [];
+        }
+
+        $escopos = array_values(array_map(static fn ($escopo): string => (string) $escopo, $escopos));
+
+        return NotaFlowsPrincipal::delegado($clientId, $clientSecret, $escopos);
     }
 }

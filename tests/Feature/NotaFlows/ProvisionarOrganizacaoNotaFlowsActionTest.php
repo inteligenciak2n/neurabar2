@@ -142,7 +142,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
 
         $this->assertSame(1, NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->count());
 
-        $escoposEsperados = [
+        $escoposVinculoEsperados = [
             'organizacoes:provisionar',
             'notas:emitir',
             'notas:consultar',
@@ -151,7 +151,15 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
             'webhooks:gerir',
         ];
 
-        $this->assertSame($escoposEsperados, $vinculo->escopos);
+        $escoposCredencialEsperados = [
+            'notas:emitir',
+            'notas:consultar',
+            'certificados:gerir',
+            'organizacoes:gerir',
+            'webhooks:gerir',
+        ];
+
+        $this->assertSame($escoposVinculoEsperados, $vinculo->escopos);
         $this->assertSame([
             'nome' => 'Bar Teste',
             'documento' => '11222333000181',
@@ -173,7 +181,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame('Bar Teste', $requisicoes[0]['corpo']['nome']);
         $this->assertSame('11222333000181', $requisicoes[0]['corpo']['documento']);
         $this->assertSame(['nome' => 'Dono Inicial', 'email' => $owner->email], $requisicoes[0]['corpo']['usuario_inicial']);
-        $this->assertEqualsCanonicalizing($escoposEsperados, $requisicoes[0]['corpo']['escopos']);
+        $this->assertEqualsCanonicalizing($escoposVinculoEsperados, $requisicoes[0]['corpo']['escopos']);
         $this->assertContains('organizacoes:provisionar', $requisicoes[0]['corpo']['escopos']);
         $this->assertCount(6, $requisicoes[0]['corpo']['escopos']);
 
@@ -182,9 +190,9 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame("/v1/organizacoes/{$organizacaoUuid}/credenciais", $requisicoes[1]['caminho']);
         $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[1]['chaveIdempotencia']);
         $this->assertSame('neurabar-integracao', $requisicoes[1]['corpo']['nome']);
-        $this->assertEqualsCanonicalizing($escoposEsperados, $requisicoes[1]['corpo']['escopos']);
-        $this->assertContains('organizacoes:provisionar', $requisicoes[1]['corpo']['escopos']);
-        $this->assertCount(6, $requisicoes[1]['corpo']['escopos']);
+        $this->assertEqualsCanonicalizing($escoposCredencialEsperados, $requisicoes[1]['corpo']['escopos']);
+        $this->assertNotContains('organizacoes:provisionar', $requisicoes[1]['corpo']['escopos']);
+        $this->assertCount(5, $requisicoes[1]['corpo']['escopos']);
 
         $auditoria = AuditLog::query()->where('action', 'notaflows.vinculo.provisionado')->first();
         $this->assertNotNull($auditoria);
