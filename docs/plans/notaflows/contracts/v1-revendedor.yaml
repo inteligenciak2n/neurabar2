@@ -1,0 +1,1793 @@
+openapi: 3.0.3
+info:
+  title: NotaFlows API — Representante
+  version: 2.0.0
+  description: "Contrato público da API fiscal `/api/v1` para representantes (revendedores): provisionamento de organizações, credenciais delegadas, vínculos, faturamento de atacado e superfícies compartilhadas (status e MCP)."
+servers:
+  - url: https://api.nota-flows.com/api
+    description: Ambiente de produção.
+tags:
+  - name: Status
+    description: Estado público da plataforma
+  - name: Organizacoes
+    description: Organizações e vínculos
+  - name: Cobranca
+    description: Consumo, faturas e pagamento
+paths:
+  /v1/mcp:
+    post:
+      tags:
+        - Documentacao
+      summary: Servidor MCP de documentação (JSON-RPC 2.0)
+      description: Expõe initialize, tools/list, tools/call, resources/list e resources/read somente sobre `docs/api/`; não acessa banco, tenant ou recurso fiscal.
+      operationId: post_v1_mcp
+      security:
+        - oauth2:
+            - documentacao:ler
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - jsonrpc
+                - method
+              properties:
+                jsonrpc:
+                  type: string
+                  enum:
+                    - "2.0"
+                id:
+                  nullable: true
+                method:
+                  type: string
+                params:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Resposta JSON-RPC (inclusive erro de protocolo)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaGenerica"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem escopo documentacao:ler
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/faturas:
+    get:
+      tags:
+        - Cobranca
+      summary: Lista as faturas do atacado
+      operationId: get_v1_cobranca_atacado_faturas
+      security:
+        - oauth2:
+            - cobranca:atacado
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeFaturas"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/faturas/{referencia}:
+    get:
+      tags:
+        - Cobranca
+      summary: Consulta uma fatura do atacado
+      operationId: get_v1_cobranca_atacado_faturas_referencia
+      security:
+        - oauth2:
+            - cobranca:atacado
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaFatura"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: referencia
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/cobranca/atacado/dividas:
+    get:
+      tags:
+        - Cobranca
+      summary: Lista as dívidas em aberto do atacado
+      description: Dívidas derivadas das faturas de atacado do revendedor autenticado, com atraso, saldo e indicação de bloqueio.
+      operationId: get_v1_cobranca_atacado_dividas
+      security:
+        - oauth2:
+            - cobranca:atacado
+      parameters:
+        - name: limite
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Página de dívidas em aberto
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaDividas"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/checkout:
+    post:
+      tags:
+        - Cobranca
+      summary: Inicia o checkout do cartão do revendedor
+      operationId: post_v1_cobranca_atacado_checkout
+      security:
+        - oauth2:
+            - cobranca:atacado
+      responses:
+        "200":
+          description: URL do Stripe Checkout
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "409":
+          description: Modo de cobrança manual não usa o Stripe
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "503":
+          description: Cobrança indisponível
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/cartao:
+    get:
+      tags:
+        - Cobranca
+      summary: Consulta o cartão registrado do revendedor
+      operationId: get_v1_cobranca_atacado_cartao
+      security:
+        - oauth2:
+            - cobranca:atacado
+      responses:
+        "200":
+          description: Cartão registrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaCartao"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/teto:
+    patch:
+      tags:
+        - Cobranca
+      summary: Define o teto de uma organização do atacado
+      operationId: patch_v1_cobranca_atacado_teto
+      security:
+        - oauth2:
+            - cobranca:atacado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TetoRequest"
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaGenerica"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/cobranca/atacado/teto-agregado:
+    patch:
+      tags:
+        - Cobranca
+      summary: Define o teto agregado do revendedor
+      operationId: patch_v1_cobranca_atacado_teto_agregado
+      security:
+        - oauth2:
+            - cobranca:atacado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TetoRequest"
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaGenerica"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/organizacoes:
+    post:
+      tags:
+        - Organizacoes
+      summary: Provisiona uma organização (credencial ou usuário de revendedor)
+      description: Aceita credencial M2M de revendedor ou usuário do painel vinculado. A chave de idempotência é ancorada no principal (usuário ou credencial), não no cliente OAuth compartilhado do SPA.
+      operationId: post_v1_organizacoes
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProvisionamentoOrganizacao"
+            example:
+              nome: Acme Ltda
+              documento: "11222333000181"
+              usuario_inicial:
+                nome: João da Silva
+                email: joao@example.com
+              escopos:
+                - organizacoes:provisionar
+                - notas:emitir
+                - notas:consultar
+                - certificados:gerir
+                - organizacoes:gerir
+                - webhooks:gerir
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Organização provisionada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizacaoResposta"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/organizacoes/{uuid}:
+    get:
+      tags:
+        - Organizacoes
+      summary: GET /v1/organizacoes/{uuid}
+      operationId: get_v1_organizacoes_uuid
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaOrganizacaoDoRevendedor"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/organizacoes/{uuid}/credenciais:
+    get:
+      tags:
+        - Organizacoes
+      summary: Lista credenciais delegadas da organização
+      description: "Lista metadados das credenciais delegadas emitidas por este revendedor na organização vinculada (inclui revogadas): `client_id`, `nome`, `escopos`, datas, `dias_sem_rotacao`, `rotacao_vencida` e `politica_ativa`. Nunca expõe segredo nem faixas de IP. Organização sem vínculo responde `404 organizacao_nao_autorizada`."
+      operationId: get_v1_organizacoes_uuid_credenciais
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeCredenciaisDelegadas"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: Organização inexistente ou sem vínculo com o revendedor
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    post:
+      tags:
+        - Organizacoes
+      summary: Cria credencial delegada (credencial ou usuário de revendedor)
+      description: "Emite a credencial delegada da organização, que configura (emitente → certificado → clientes/produtos → webhook) e opera a organização. O segredo aparece uma única vez; o replay devolve 200 com `segredo_disponivel=false`. A chave de idempotência é ancorada no principal. Roteiro M2M: provisionar (`POST /v1/organizacoes`) → credencial delegada (`POST /v1/organizacoes/{uuid}/credenciais`) → emitente → certificado → cliente/produto → webhook → emissão. Escopos concedíveis: os cinco de operação da organização mais `organizacoes:gerir` e `webhooks:gerir`, limitados ao vínculo e aos escopos máximos do revendedor."
+      operationId: post_v1_organizacoes_uuid_credenciais
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredencialCriacao"
+            example:
+              nome: Integração delegada
+              escopos:
+                - notas:emitir
+                - notas:consultar
+                - certificados:gerir
+                - organizacoes:gerir
+                - webhooks:gerir
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaGenerica"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/organizacoes/{uuid}/credenciais/{clientId}/rotacao:
+    post:
+      tags:
+        - Organizacoes
+      summary: Rotaciona o segredo da credencial delegada pelo representante
+      description: "Rotaciona o segredo de uma credencial emitida por este representante, mantendo-a delegada (preserva `emitida_por_revendedor_id`, cap, política e escopos) e revogando imediatamente os tokens vigentes. `Idempotency-Key` obrigatória; a execução original devolve `200` com `client_secret` e `Cache-Control: no-store`; o replay devolve `200` com `segredo_disponivel: false` e `Idempotent-Replay: true`, sem rotacionar de novo nem reexibir o segredo. Credencial revogada responde `409 credencial_revogada`; inexistente, de outra organização, de outro representante ou não delegada responde `404 credencial_nao_encontrada`."
+      operationId: post_v1_organizacoes_uuid_credenciais_clientId_rotacao
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      responses:
+        "200":
+          description: Segredo rotacionado (execução original) ou resultado do replay sem segredo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespostaRotacaoCredencialDelegada"
+        "400":
+          description: "Chave de idempotência ausente (`chave_idempotencia_ausente`) ou inválida (`chave_idempotencia_invalida`)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: "Organização sem vínculo (`organizacao_nao_autorizada`) ou credencial não encontrada (`credencial_nao_encontrada`)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "409":
+          description: "Credencial revogada (`credencial_revogada`) ou chave de idempotência reutilizada (`chave_idempotencia_reutilizada`)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: clientId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/organizacoes/{uuid}/auditoria:
+    get:
+      tags:
+        - Organizacoes
+      summary: Consulta a auditoria do canal do representante
+      description: "Lista eventos da trilha por organização do canal deste representante (eventos do próprio representante e de credenciais delegadas emitidas por ele; credencial adotada pelo dono sai da visibilidade). Exige o escopo `organizacoes:provisionar` e a flag `AUDITORIA_REPRESENTANTE_HABILITADA`; desligada responde `403 auditoria_representante_desabilitada` antes de qualquer consulta. Organização sem vínculo responde `404 organizacao_nao_autorizada`; paginação por `apos_id` (use `proximo_apos_id`). Não expõe `ator_usuario_id`, `endereco_ip`, `ator_externo_ref` nem `ator_revendedor_id`."
+      operationId: get_v1_organizacoes_uuid_auditoria
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: limite
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: apos_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: acao
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - credencial.criada
+              - credencial.segredo_rotacionado
+              - credencial.revogada
+              - organizacao.suspensa
+              - organizacao.reativada
+              - organizacao.provisionada
+              - usuario.inicial_criado
+              - vinculo_revendedor.criado
+              - vinculo_revendedor.revogado
+              - certificado.cadastrado
+              - certificado.substituido
+              - certificado.revogado
+              - certificado.testado
+              - emitente.cadastrado
+              - emitente.atualizado
+              - emitente.csc_definido
+              - emitente.nfse_configurado
+              - nota.solicitada
+              - nota.cancelamento_solicitado
+              - nota.carta_correcao_solicitada
+              - nota.inutilizacao_solicitada
+              - webhook.cadastrado
+              - webhook.atualizado
+              - webhook.desativado
+              - webhook.reativado
+              - webhook.testado
+              - webhook.entrega_reenviada
+              - assinatura.criada
+              - teto.atualizado
+              - checkout.solicitado
+              - fatura.emitida
+              - pagamento.confirmado
+              - pagamento.marcado_manual
+              - ajuste_cobranca.criado
+              - membro.adicionado
+              - membro.papel_alterado
+              - membro.removido
+              - serie.criada
+              - serie.atualizada
+              - cliente.cadastrado
+              - cliente.atualizado
+              - produto.cadastrado
+              - produto.atualizado
+              - revendedor_usuario.vinculado
+              - revendedor_usuario.revogado
+      responses:
+        "200":
+          description: Página de eventos do canal do representante
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeAuditoriaDoRepresentante"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: "Sem permissão, principal não representante ou auditoria do representante desabilitada (`auditoria_representante_desabilitada`)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: "Organização inexistente, sem vínculo ativo ou malformada (`organizacao_nao_autorizada`)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Parâmetros inválidos (`validacao_falhou`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/organizacoes/{uuid}/vinculo:
+    delete:
+      tags:
+        - Organizacoes
+      summary: DELETE /v1/organizacoes/{uuid}/vinculo
+      operationId: delete_v1_organizacoes_uuid_vinculo
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      responses:
+        "204":
+          description: Sem conteúdo
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    parameters:
+      - name: uuid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/revendedor/organizacoes:
+    get:
+      tags:
+        - Organizacoes
+      summary: Lista as organizações do revendedor
+      operationId: get_v1_revendedor_organizacoes
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      responses:
+        "200":
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeOrganizacoesDoRevendedor"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/status:
+    get:
+      tags:
+        - Status
+      summary: Resumo público do estado da plataforma
+      operationId: get_v1_status
+      description: "Resposta `200` mesmo em degradação: o campo `status` comunica o pior estado dos componentes."
+      security: []
+      responses:
+        "200":
+          description: Resumo público
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResumo"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/status/componentes:
+    get:
+      tags:
+        - Status
+      summary: Detalhe dos componentes monitorados
+      operationId: get_v1_status_componentes
+      security: []
+      responses:
+        "200":
+          description: Detalhe dos componentes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusComponentes"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/status/incidentes:
+    get:
+      tags:
+        - Status
+      summary: Incidentes ativos e histórico recente
+      operationId: get_v1_status_incidentes
+      security: []
+      responses:
+        "200":
+          description: Incidentes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaIncidentes"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/status/metricas:
+    get:
+      tags:
+        - Status
+      summary: Exposição de métricas no formato Prometheus
+      operationId: get_v1_status_metricas
+      description: >-
+        Requer token autenticado. O administrador da plataforma recebe o
+        catálogo completo; os demais principals recebem apenas as métricas de
+        organização (com o rótulo `organizacao`) das organizações que
+        enxergam. Devolve texto no formato de exposição Prometheus `0.0.4`.
+      security:
+        - oauth2: []
+      responses:
+        "200":
+          description: Texto Prometheus
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP notaflows_emissao_solicitada_total ...
+                # TYPE notaflows_emissao_solicitada_total counter
+                notaflows_emissao_solicitada_total 0
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/status/notas-tecnicas:
+    get:
+      tags:
+        - Status
+      summary: Acompanhamento de notas técnicas
+      operationId: get_v1_status_notas_tecnicas
+      security: []
+      responses:
+        "200":
+          description: Notas técnicas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaNotasTecnicas"
+        "422":
+          description: Falha de validação ou regra de negócio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://api.nota-flows.com/oauth/token
+          scopes:
+            notas:emitir: Emite notas fiscais e gerencia eventos (cancelamento, inutilização e carta de correção).
+            notas:consultar: Consulta notas, clientes e produtos; baixa XML e PDF.
+            certificados:gerir: Gerencia os certificados digitais (A1) da organização.
+            credenciais:gerir: Cria, lista, rotaciona e revoga credenciais de API da organização.
+            membros:gerir: Gerencia os membros da organização e seus papéis.
+            organizacoes:gerir: Gerencia emitentes fiscais e o vínculo com revendedores.
+            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes.
+            cobranca:consultar: Consulta faturas, consumo e dados de cobrança da organização.
+            cobranca:gerir: Gerencia a cobrança e os pagamentos da organização.
+            cobranca:atacado: Gera faturas de atacado para as organizações.
+            auditoria:consultar: Consulta a trilha de auditoria da organização.
+            webhooks:gerir: Gerencia os webhooks da organização.
+            plataforma:administrar: Administra a plataforma (rotas de administração).
+            documentacao:ler: Acessa a documentação pública da API e o servidor MCP.
+        authorizationCode:
+          authorizationUrl: https://api.nota-flows.com/oauth/authorize
+          tokenUrl: https://api.nota-flows.com/oauth/token
+          scopes:
+            notas:emitir: Emite notas fiscais e gerencia eventos (cancelamento, inutilização e carta de correção).
+            notas:consultar: Consulta notas, clientes e produtos; baixa XML e PDF.
+            certificados:gerir: Gerencia os certificados digitais (A1) da organização.
+            credenciais:gerir: Cria, lista, rotaciona e revoga credenciais de API da organização.
+            membros:gerir: Gerencia os membros da organização e seus papéis.
+            organizacoes:gerir: Gerencia emitentes fiscais e o vínculo com revendedores.
+            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes.
+            cobranca:consultar: Consulta faturas, consumo e dados de cobrança da organização.
+            cobranca:gerir: Gerencia a cobrança e os pagamentos da organização.
+            cobranca:atacado: Gera faturas de atacado para as organizações.
+            auditoria:consultar: Consulta a trilha de auditoria da organização.
+            webhooks:gerir: Gerencia os webhooks da organização.
+            plataforma:administrar: Administra a plataforma (rotas de administração).
+            documentacao:ler: Acessa a documentação pública da API e o servidor MCP.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._:-]{8,128}$
+      description: Chave de idempotência do cliente.
+  schemas:
+    Problema:
+      type: object
+      required:
+        - tipo
+        - titulo
+        - status
+        - codigo
+      properties:
+        tipo:
+          type: string
+          format: uri
+        titulo:
+          type: string
+        status:
+          type: integer
+        detalhe:
+          type: string
+        codigo:
+          type: string
+        erros:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    RespostaGenerica:
+      type: object
+      properties:
+        dados:
+          type: object
+          additionalProperties: true
+    Organizacao:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        documento:
+          type: string
+          nullable: true
+        estado:
+          type: string
+          enum:
+            - ativa
+            - suspensa
+            - encerrada
+    OrganizacaoResposta:
+      type: object
+      properties:
+        dados:
+          $ref: "#/components/schemas/Organizacao"
+    ListaDeFaturas:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/Fatura"
+        proximo_cursor:
+          type: integer
+          nullable: true
+    RespostaFatura:
+      type: object
+      properties:
+        dados:
+          $ref: "#/components/schemas/Fatura"
+    Fatura:
+      type: object
+      properties:
+        referencia:
+          type: string
+          format: uuid
+        canal:
+          type: string
+          enum:
+            - varejo
+            - atacado
+        competencia:
+          type: string
+        estado:
+          type: string
+        mensalidade_total:
+          type: string
+        excedente_total:
+          type: string
+        ajustes_total:
+          type: string
+        total:
+          type: string
+        emitida_em:
+          type: string
+          format: date-time
+          nullable: true
+        paga_em:
+          type: string
+          format: date-time
+          nullable: true
+        vencimento_em:
+          type: string
+          format: date
+          nullable: true
+        saldo_em_aberto:
+          type: string
+        pagamentos:
+          type: array
+          items:
+            $ref: "#/components/schemas/PagamentoDaFatura"
+        itens:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    PagamentoDaFatura:
+      type: object
+      properties:
+        referencia:
+          type: string
+          format: uuid
+        metodo:
+          type: string
+          enum:
+            - stripe
+            - manual
+        valor:
+          type: string
+        estado:
+          type: string
+          enum:
+            - pendente
+            - confirmado
+            - falhou
+            - estornado
+        tentativas:
+          type: integer
+        confirmado_em:
+          type: string
+          format: date-time
+          nullable: true
+        criado_em:
+          type: string
+          format: date-time
+    Divida:
+      type: object
+      properties:
+        referencia:
+          type: string
+          format: uuid
+        canal:
+          type: string
+          enum:
+            - varejo
+            - atacado
+        competencia:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+        estado:
+          type: string
+          enum:
+            - emitida
+            - inadimplente
+        vencimento_em:
+          type: string
+          format: date
+        dias_em_atraso:
+          type: integer
+        total:
+          type: string
+        saldo_em_aberto:
+          type: string
+        bloqueante:
+          type: boolean
+    RespostaDividas:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/Divida"
+        resumo:
+          type: object
+          properties:
+            total_em_aberto:
+              type: string
+            faturas:
+              type: integer
+            bloqueada:
+              type: boolean
+            origem_bloqueio:
+              type: string
+              nullable: true
+              enum:
+                - organizacao
+                - revendedor
+        proximo_cursor:
+          type: integer
+          nullable: true
+    Incidente:
+      type: object
+      properties:
+        referencia:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        componente:
+          type: string
+          nullable: true
+        impacto:
+          type: string
+          enum:
+            - nenhum
+            - menor
+            - maior
+            - critico
+        estado:
+          type: string
+          enum:
+            - investigando
+            - identificado
+            - monitorando
+            - resolvido
+        descricao:
+          type: string
+          nullable: true
+        criado_em:
+          type: string
+          format: date-time
+        atualizado_em:
+          type: string
+          format: date-time
+        resolvido_em:
+          type: string
+          format: date-time
+          nullable: true
+    NotaTecnica:
+      type: object
+      properties:
+        identificacao:
+          type: string
+        titulo:
+          type: string
+        versao_suportada:
+          type: string
+          nullable: true
+        estado_adequacao:
+          type: string
+          enum:
+            - em_analise
+            - adequacao_prevista
+            - em_desenvolvimento
+            - em_homologacao
+            - em_producao
+            - nao_aplicavel
+        previsao_homologacao:
+          type: string
+          format: date
+          nullable: true
+        previsao_producao:
+          type: string
+          format: date
+          nullable: true
+        observacoes:
+          type: string
+          nullable: true
+        atualizada_em:
+          type: string
+          format: date-time
+    StatusResumo:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - operacional
+            - degradado
+            - indisponivel
+        servico:
+          type: string
+        versao:
+          type: string
+        atualizado_em:
+          type: string
+          format: date-time
+        incidentes_ativos:
+          type: integer
+          nullable: true
+        componentes:
+          type: object
+          additionalProperties:
+            type: string
+    StatusComponentes:
+      type: object
+      properties:
+        api:
+          type: object
+          properties:
+            estado:
+              type: string
+              enum:
+                - operacional
+                - sem_dados
+                - desconhecido
+                - degradado
+                - indisponivel
+        autorizadoras:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusAutorizadora"
+        sefin_nacional:
+          $ref: "#/components/schemas/StatusAutorizadora"
+        filas:
+          type: array
+          items:
+            type: object
+            properties:
+              fila:
+                type: string
+              aguardando:
+                type: integer
+                nullable: true
+              estado:
+                type: string
+                enum:
+                  - operacional
+                  - sem_dados
+                  - desconhecido
+                  - degradado
+                  - indisponivel
+        armazenamento:
+          type: object
+          properties:
+            estado:
+              type: string
+              enum:
+                - operacional
+                - sem_dados
+                - desconhecido
+                - degradado
+                - indisponivel
+            falhou:
+              type: boolean
+              nullable: true
+    StatusAutorizadora:
+      type: object
+      properties:
+        chave:
+          type: string
+        uf:
+          type: string
+          nullable: true
+        ambiente:
+          type: string
+          nullable: true
+        estado:
+          type: string
+          enum:
+            - operacional
+            - sem_dados
+            - desconhecido
+            - degradado
+            - indisponivel
+        falhas:
+          type: integer
+        aberto_ate:
+          type: string
+          nullable: true
+    ListaIncidentes:
+      type: object
+      properties:
+        incidentes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Incidente"
+    ListaNotasTecnicas:
+      type: object
+      properties:
+        notas_tecnicas:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotaTecnica"
+    ProvisionamentoOrganizacao:
+      type: object
+      required:
+        - nome
+        - documento
+        - usuario_inicial
+      properties:
+        nome:
+          type: string
+        documento:
+          type: string
+        usuario_inicial:
+          type: object
+          additionalProperties: true
+        escopos:
+          type: array
+          description: Escopos do vínculo concedidos à organização, incluindo `organizacoes:gerir` e `webhooks:gerir` quando concedidos pelo revendedor.
+          items:
+            type: string
+    OrganizacaoDoRevendedor:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        documento:
+          type: string
+          nullable: true
+        estado:
+          type: string
+        vinculo:
+          type: object
+          additionalProperties: true
+    RespostaOrganizacaoDoRevendedor:
+      type: object
+      properties:
+        dados:
+          $ref: "#/components/schemas/OrganizacaoDoRevendedor"
+    ListaDeOrganizacoesDoRevendedor:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizacaoDoRevendedor"
+        proximo_apos_id:
+          type: integer
+          nullable: true
+    CredencialCriacao:
+      type: object
+      required:
+        - nome
+        - escopos
+      properties:
+        nome:
+          type: string
+          minLength: 3
+          maxLength: 80
+        escopos:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    CredencialDelegada:
+      type: object
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        escopos:
+          type: array
+          items:
+            type: string
+        criada_em:
+          type: string
+          format: date-time
+          nullable: true
+        ultimo_uso_em:
+          type: string
+          format: date-time
+          nullable: true
+        segredo_rotacionado_em:
+          type: string
+          format: date-time
+          nullable: true
+        revogada_em:
+          type: string
+          format: date-time
+          nullable: true
+        dias_sem_rotacao:
+          type: integer
+        rotacao_vencida:
+          type: boolean
+        politica_ativa:
+          type: boolean
+          description: Indica que a credencial possui política admin-only (rate limit ou IP allowlist) ativa; as faixas de IP nunca são expostas.
+    ListaDeCredenciaisDelegadas:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/CredencialDelegada"
+    EventoAuditoriaRepresentante:
+      type: object
+      properties:
+        id:
+          type: integer
+        acao:
+          type: string
+        origem:
+          type: string
+          enum:
+            - representante
+            - credencial_delegada
+        ator_credencial_id:
+          type: string
+          format: uuid
+          nullable: true
+        alvo_tipo:
+          type: string
+          nullable: true
+        alvo_id:
+          type: string
+          nullable: true
+        request_id:
+          type: string
+          format: uuid
+          nullable: true
+        dados:
+          type: object
+          additionalProperties: true
+        ocorrido_em:
+          type: string
+          format: date-time
+          nullable: true
+    RespostaRotacaoCredencialDelegada:
+      type: object
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        escopos:
+          type: array
+          items:
+            type: string
+        client_secret:
+          type: string
+          description: Presente apenas na execução original (nunca no replay).
+        segredo_disponivel:
+          type: boolean
+          description: Presente como `false` no replay.
+        segredo_rotacionado_em:
+          type: string
+          format: date-time
+    ListaDeAuditoriaDoRepresentante:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventoAuditoriaRepresentante"
+        proximo_apos_id:
+          type: integer
+          nullable: true
+    TetoRequest:
+      type: object
+      properties:
+        teto_ufps:
+          type: integer
+          nullable: true
+    Cartao:
+      type: object
+      required:
+        - registrado
+        - tipo
+        - final
+      properties:
+        registrado:
+          type: boolean
+        tipo:
+          type: string
+          nullable: true
+        final:
+          type: string
+          nullable: true
+    RespostaCartao:
+      type: object
+      properties:
+        dados:
+          $ref: "#/components/schemas/Cartao"
