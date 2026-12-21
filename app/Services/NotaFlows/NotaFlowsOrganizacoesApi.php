@@ -34,10 +34,9 @@ final class NotaFlowsOrganizacoesApi
             $chave,
         );
 
-        $json = $resposta->json();
-        $dados = is_array($json['dados'] ?? null) ? $json['dados'] : [];
-        $uuid = $dados['uuid'] ?? null;
-        $estado = $dados['estado'] ?? null;
+        // O provedor devolve o recurso na raiz no 201 e envelopado em `dados` no replay 200.
+        $uuid = $this->valor($resposta, 'uuid');
+        $estado = $this->valor($resposta, 'estado');
 
         if (! is_string($uuid) || ! Str::isUuid($uuid) || ! is_string($estado) || trim($estado) === '') {
             throw new NotaFlowsProtocoloException(

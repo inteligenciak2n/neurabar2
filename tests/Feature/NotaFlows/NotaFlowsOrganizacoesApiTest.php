@@ -71,6 +71,45 @@ class NotaFlowsOrganizacoesApiTest extends TestCase
         $this->assertFalse($requisicoes[0]['multipart']);
     }
 
+    public function test_provisionar_extrai_recurso_da_raiz_no_201_e_de_dados_no_replay_200(): void
+    {
+        $uuidCriacao = (string) Str::uuid();
+        $uuidReplay = (string) Str::uuid();
+
+        $this->fake->responder(
+            'POST',
+            '/v1/organizacoes',
+            new NotaFlowsResposta(201, [
+                'uuid' => $uuidCriacao,
+                'nome' => 'Acme Ltda',
+                'documento' => '11222333000181',
+                'estado' => 'ativa',
+                'usuario_inicial' => ['nome' => 'Ana', 'email' => 'ana@example.com'],
+                'vinculo' => ['estado' => 'ativo', 'escopos' => ['notas:emitir'], 'vigencia_inicio' => '2026-12-21T00:00:00+00:00', 'vigencia_fim' => null],
+            ]),
+        );
+        $this->fake->responder(
+            'POST',
+            '/v1/organizacoes',
+            new NotaFlowsResposta(200, [
+                'dados' => [
+                    'uuid' => $uuidReplay,
+                    'nome' => 'Acme Ltda',
+                    'documento' => '11222333000181',
+                    'estado' => 'ativa',
+                    'vinculo' => ['estado' => 'ativo', 'escopos' => ['notas:emitir']],
+                ],
+            ], ['Idempotent-Replay' => 'true']),
+        );
+
+        $criada = $this->api()->provisionar('neurabar:org:venue-raiz', ['nome' => 'Acme Ltda']);
+        $replay = $this->api()->provisionar('neurabar:org:venue-replay', ['nome' => 'Acme Ltda']);
+
+        $this->assertSame(['uuid' => $uuidCriacao, 'estado' => 'ativa'], $criada);
+        $this->assertSame(['uuid' => $uuidReplay, 'estado' => 'ativa'], $replay);
+        $this->assertCount(2, $this->fake->requisicoes());
+    }
+
     public function test_criar_credencial_extrai_segredo_de_dados_e_da_raiz(): void
     {
         $organizacaoUuid = (string) Str::uuid();
@@ -82,12 +121,12 @@ class NotaFlowsOrganizacoesApiTest extends TestCase
         $this->fake->responder(
             'POST',
             $caminho,
-            new NotaFlowsResposta(200, ['dados' => ['client_id' => $clientId, 'client_secret' => $segredo]]),
+            new NotaFlowsResposta(201, ['dados' => ['client_id' => $clientId, 'client_secret' => $segredo]]),
         );
         $this->fake->responder(
             'POST',
             $caminho,
-            new NotaFlowsResposta(200, ['client_id' => $clientId, 'client_secret' => $segredo, 'segredo_disponivel' => true]),
+            new NotaFlowsResposta(201, ['client_id' => $clientId, 'client_secret' => $segredo, 'segredo_disponivel' => true]),
         );
 
         $deDados = $this->api()->criarCredencial($organizacaoUuid, 'neurabar:cred:1', 'neurabar-integracao', $escopos);
@@ -175,6 +214,35 @@ class NotaFlowsOrganizacoesApiTest extends TestCase
         $this->assertSame($caminho, $requisicoes[0]['caminho']);
         $this->assertSame('neurabar:rot:venue:01J0', $requisicoes[0]['chaveIdempotencia']);
         $this->assertSame([], $requisicoes[0]['corpo']);
+    }
+
+    public function test_rotacao_replay_marca_segredo_indisponivel(): void
+    {
+        $organizacaoUuid = (string) Str::uuid();
+        $clientId = (string) Str::uuid();
+        $segredo = 'SEGREDO-ROTACAO-REPLAY-XYZ';
+        $caminho = "/v1/organizacoes/{$organizacaoUuid}/credenciais/{$clientId}/rotacao";
+
+        $this->fake->responder(
+            'POST',
+            $caminho,
+            new NotaFlowsResposta(200, [
+                'dados' => ['client_id' => $clientId, 'client_secret' => $segredo],
+            ], ['Idempotent-Replay' => 'true']),
+        );
+        $this->fake->responder(
+            'POST',
+            $caminho,
+            new NotaFlowsResposta(200, ['segredo_disponivel' => false]),
+        );
+
+        $replay = $this->api()->rotacionarCredencial($organizacaoUuid, $clientId, 'neurabar:rot:replay-1');
+        $semSegredo = $this->api()->rotacionarCredencial($organizacaoUuid, $clientId, 'neurabar:rot:replay-2');
+
+        foreach ([$replay, $semSegredo] as $resultado) {
+            $this->assertFalse($resultado['segredo_disponivel']);
+            $this->assertNull($resultado['client_secret']);
+        }
     }
 
     public function test_listar_credenciais_retorna_dados(): void

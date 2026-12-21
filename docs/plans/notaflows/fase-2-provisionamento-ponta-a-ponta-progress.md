@@ -7,19 +7,34 @@ Plano: [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-
 |---|---|---|---|
 | T2.1 — Ajustes fase-1 (chaves, escopos por principal, config) | feita | `vendor/bin/sail artisan test --compact tests/Unit/NotaFlows tests/Feature/NotaFlows` | `Tests: 87 passed (702 assertions)` ao fim de T2.1 (79 → 87; +3 token +1 validador +1 alias contrato +3 data provider cliente real) |
 | T2.2 — Migration, enum, model, factory, relação | feita | `--filter=NotaFlowsOrganizacao` · `migrate:status --database=saas --path=database/migrations/saas \| grep create_notaflows_organizacoes` | `Tests: 9 passed (47 assertions)` · `2026_12_22_000000_create_notaflows_organizacoes_table ... [3] Ran` |
-| T2.3 — `NotaFlowsOrganizacoesApi` | feita | `--filter=NotaFlowsOrganizacoesApiTest` | `Tests: 12 passed (64 assertions)` |
+| T2.3 — `NotaFlowsOrganizacoesApi` | feita | `--filter=NotaFlowsOrganizacoesApiTest` | `Tests: 14 passed (71 assertions)` (inclui correção pós-smoke: recurso na raiz 201 × envelope `dados` no replay 200) |
 | T2.4 — Provisionamento idempotente e recuperável | feita | `--filter=ProvisionarOrganizacaoNotaFlowsActionTest` | `Tests: 24 passed (168 assertions)` |
 | T2.5 — Rotação da credencial delegada | feita | `--filter=RotacionarCredencialNotaFlowsActionTest` | `Tests: 9 passed (63 assertions)` |
 | T2.6 — Encerramento do vínculo | feita | `--filter=EncerrarVinculoNotaFlowsActionTest` | `Tests: 8 passed (45 assertions)` |
 | T2.7 — `NotaFlowsCredencialResolver` + guarda de segredo | feita | `--filter=CredencialResolverTest` · `--filter=NotaFlowsSegredoPermitidoTest` · `grep -rn "credencial_secret" app --include=*.php` | `Tests: 10 passed (19 assertions)` (4 casos de data provider contados) · `Tests: 2 passed (12 assertions)` · ocorrências só em `NotaFlowsOrganizacao`, `NotaFlowsCredencialResolver` e 3 actions (T2.4–T2.6) |
 | T2.8 — Reconciliação com `GET /v1/revendedor/organizacoes` | feita | `--filter=ReconciliarOrganizacoesCommandTest` · `schedule:list \| grep notaflows:reconciliar` | `Tests: 12 passed (59 assertions)` · `0 6 * * * php artisan notaflows:reconciliar` (1 linha) |
 | T2.9 — Comandos de operação e backoffice | feita | `--filter="VenueNotaFlowsControllerTest\|ProvisionarNotaFlowsCommandTest"` · `route:list --name=notaflows` · `npm run build` | `Tests: 22 passed (161 assertions)` · 5 rotas (`show` com `platform_role:super_admin,finance,registration`; ações e `reconciliar` com `platform_role:super_admin`) · `built in 4.87s`, exit 0 |
-| T2.10 — Documentação, smoke e fechamento | feita (código/testes; smoke real pendente de gate humano) | `--compact tests/Unit/NotaFlows tests/Feature/NotaFlows` · `pint --dirty` · `composer test` · `verificar_spec.py --testes` | `Tests: 195 passed (1341 assertions)` (≥79+70) · `{"tool":"pint","result":"passed"}` · `4 skipped, 1250 passed (8477 assertions)` · `67 testes nomeados, 0 ausentes` · smoke real em homologação **não executado** (gate humano / premissas D-5) |
+| T2.10 — Documentação, smoke e fechamento | feita (código/testes; smoke real executado pela Sol, evidências registradas abaixo) | `--compact tests/Unit/NotaFlows tests/Feature/NotaFlows` · `pint --dirty` · `composer test` · `verificar_spec.py --testes` | `Tests: 197 passed (1348 assertions)` (≥79+70) · `{"tool":"pint","result":"passed"}` · `4 skipped, 1252 passed (8484 assertions)` · `67 testes nomeados, 0 ausentes` · evidências reais registradas em "Correções pós-smoke real" |
 
 ## Desvios aprovados
 | # | Trecho do plano | Conflito | Decisão do usuário | Data |
 |---|---|---|---|---|
-| — | — | nenhum desvio de contrato/decisão | — | — |
+| 1 | §4.3 / §10 D-5 (resposta de `POST /v1/organizacoes`) e T2.1 (`.env.example`) | Smoke real em homologação (contrato 2.0.0) mostrou: (1) `POST /v1/organizacoes` 201 devolve o recurso **na raiz** (`uuid`, `nome`, `documento`, `estado`, `usuario_inicial`, `vinculo`); (2) o mesmo POST com a mesma `Idempotency-Key` (replay 200) devolve o recurso **envelopado em `dados`**; (3) o token do revendedor precisa pedir os 6 escopos do MLP (`organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir`), senão o vínculo com 5 escopos falha com `422 escopo_nao_permitido` | Autorizado pela Sol (modo correção): `NotaFlowsOrganizacoesApi::provisionar()` extrai `uuid`/`estado` da raiz ou de `dados`; default de `notaflows.oauth_scope` e `.env.example` atualizados para os 6 escopos; ajuste mínimo na spec apenas onde D-5/premissas de resposta viraram fato confirmado | 2026-12-21 |
+
+## Correções pós-smoke real (2026-12-21)
+**Evidências do provedor (API real, homologação, contrato 2.0.0):**
+1. `POST /v1/organizacoes` **201 (criação)** → recurso na raiz: `{"uuid":"f74fccc8-…","nome":"…","documento":"11444777000161","estado":"ativa","usuario_inicial":{…},"vinculo":{"estado":"ativo","escopos":[…],"vigencia_inicio":"…","vigencia_fim":null}}` (documento sem máscara).
+2. Mesmo POST com a mesma `Idempotency-Key` (**replay 200**) → recurso envelopado: `{"dados":{"uuid":"1b0bada1-…","nome":"…","documento":"…","estado":"ativa","vinculo":{…}}}`.
+3. O `POST /v1/organizacoes` com escopos do vínculo exige que o **token do revendedor** carregue esses escopos (token sem `scope` sai com `scopes: []`; com escopos faltantes → `422 escopo_nao_permitido`). `.env` local passou a usar `NOTA_FLOWS_OAUTH_SCOPE="organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir"`.
+
+**Correções aplicadas:**
+- `app/Services/NotaFlows/NotaFlowsOrganizacoesApi::provisionar()` passou a usar a extração tolerante (`valor()`), aceitando `uuid`/`estado` na raiz (201) e em `dados` (replay 200); testes novos `test_provisionar_extrai_recurso_da_raiz_no_201_e_de_dados_no_replay_200` e ajuste do fake da action (`responderOrganizacao` simula 201 raiz / replay 200 em `dados`).
+- Auditoria dos demais parsers: `criarCredencial` e `rotacionarCredencial` já extraíam `client_id`/`client_secret`/`segredo_disponivel` de `dados.*` ou raiz e tratavam replay por `Idempotent-Replay`/`segredo_disponivel`; testes estendidos para criação 201 nos dois envelopes e replay de rotação (`test_rotacao_replay_marca_segredo_indisponivel`). `listarCredenciais` e `listarOrganizacoes` mantêm `dados`/`proximo_apos_id` conforme contrato; formato real de `GET .../credenciais` e paginação `apos_id` seguem como premissa D-5 (sem inventar formato).
+- `config/notaflows.php` e `.env.example`: default de `oauth_scope` com os 6 escopos do MLP (`organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir`; `cobranca:atacado` fica para a fase-8).
+- Spec: ajuste mínimo autorizado em §4.3 (linha do `POST /v1/organizacoes`), T2.1 (`.env.example`/default `oauth_scope`), T2.3 (extração raiz/`dados`) e D-5 (fato confirmado × premissas restantes); tarefas/checkboxes/aceites intocados.
+- **Observação operacional (Sail):** em Sail, `NOTA_FLOWS_DRIVER=real` precisa ir **dentro do container** — `docker compose exec -e NOTA_FLOWS_DRIVER=real laravel.test php artisan …` — pois a variável exportada no shell do host não propaga pelo `vendor/bin/sail`.
+
+**Comandos da correção:** `vendor/bin/sail artisan test --compact --filter="NotaFlowsOrganizacoesApiTest|ProvisionarOrganizacaoNotaFlowsActionTest"` → `Tests: 38 passed (239 assertions)`; `vendor/bin/sail artisan test --compact --filter=NotaFlows` → `Tests: 197 passed (1348 assertions)`; `vendor/bin/sail artisan config:show notaflows.oauth_scope` → os 6 escopos; `vendor/bin/sail bin pint --dirty --format agent` → `passed`; `vendor/bin/sail composer test` → `Tests: 4 skipped, 1252 passed (8484 assertions)` (87.70s), exit 0.
 
 ## Observações de implementação (sem desvio de contrato)
 - `migrate:status --database=saas` sem `--path` retorna `No migrations found` neste projeto (comportamento preexistente: as migrations ficam em `database/migrations/saas` + `saas/support`); o aceite de T2.2 foi verificado com `--path=database/migrations/saas` → `Ran`.
@@ -53,8 +68,8 @@ Plano: [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-
 | Smoke real em homologação | procedimento manual | evidência humana | **pendente** (gate humano; premissas D-5) |
 
 ## Suíte completa e QA
-- `vendor/bin/sail composer test` (executada uma vez no fechamento): `Tests: 4 skipped, 1250 passed (8477 assertions)`, `Duration: 88.69s`, exit 0. Delta vs baseline da fase: `+116 passed`, mesmos `4 skipped`.
-- `vendor/bin/sail artisan test --compact tests/Unit/NotaFlows tests/Feature/NotaFlows`: `Tests: 195 passed (1341 assertions)` (fase-1: 79 → delta +116; meta ≥ 149).
+- `vendor/bin/sail composer test` (executada uma vez no fechamento da correção): `Tests: 4 skipped, 1252 passed (8484 assertions)`, `Duration: 87.70s`, exit 0. Delta vs baseline da fase: `+118 passed`, mesmos `4 skipped`.
+- `vendor/bin/sail artisan test --compact --filter=NotaFlows`: `Tests: 197 passed (1348 assertions)` (fase-1: 79 → delta +118; meta ≥ 149).
 - `vendor/bin/sail bin pint --dirty --format agent`: `{"tool":"pint","result":"passed"}`.
 - `python3 ~/.opencode/skills/mercurio-detalha-plano/scripts/verificar_spec.py docs/plans/notaflows/fase-2-provisionamento-ponta-a-ponta.md --nivel grande --testes`: `67 testes nomeados, 0 ausentes` (exit 0).
 - `vendor/bin/sail npm run build`: `✓ built in 4.87s`, exit 0.
@@ -63,7 +78,7 @@ Plano: [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-
 - `vendor/bin/sail artisan migrate:status --database=saas --path=database/migrations/saas | grep create_notaflows_organizacoes`: `[3] Ran`.
 
 ## Dívidas e observações fora de escopo
-- **Smoke real de homologação (T2.10)** não foi executado por ser gate humano com efeito externo (criar/rotacionar organização real na NotaFlows). Procedimento pendente: `NOTA_FLOWS_DRIVER=real vendor/bin/sail artisan notaflows:provisionar <venue>` → `notaflows:reconciliar` → `notaflows:rotacionar-credencial <venue>` → repetir provisionar (no-op); se o provedor rejeitar os 5 escopos por `escopos_maximos`/`limite_organizacoes`, parar e registrar decisão humana (D3/RD16).
-- **D-5 (premissas externas):** formato real dos campos de `POST .../credenciais` (extração tolerante `dados.*`/raiz implementada) e paginação `apos_id`/`proximo_apos_id` só se confirmam no smoke real; token delegado será validado na primeira chamada delegada da fase-3 (não testado contra o provedor aqui, conforme instrução).
+- **Smoke real de homologação (T2.10):** evidências coletadas pela Sol contra a API real registradas em "Correções pós-smoke real" (formato raiz no 201, envelope `dados` no replay 200, escopos exigidos no token do revendedor). Repetição manual do roteiro (`provisionar` → `reconciliar` → `rotacionar-credencial` → replay no-op) e demais premissas ficam para o gate humano.
+- **D-5 (premissas externas):** confirmado o formato de `POST /v1/organizacoes` (raiz 201 / `dados` replay 200); ainda a confirmar no smoke real: nomes dos campos de `POST .../credenciais` (criação 201/replay 200), formato de `GET .../credenciais` e paginação `apos_id`/`proximo_apos_id` de `GET /v1/revendedor/organizacoes`; token delegado será validado na primeira chamada delegada da fase-3 (não testado contra o provedor aqui, conforme instrução).
 - Dívidas herdadas D-1, D-2, D-3, D-4 e D-6 permanecem como registradas na spec (seção 10).
 - Experimentos de remoção das proteções críticas (protocolo de revisão §12 item 3) não foram executados nesta implementação; ficam para a revisão da Venus.

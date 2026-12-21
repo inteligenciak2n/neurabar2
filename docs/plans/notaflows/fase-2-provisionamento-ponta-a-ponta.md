@@ -110,7 +110,7 @@ Perguntas ao usuário: **nenhuma**. RD10 e RD16 ficam **confirmadas** com as res
 
 | Rota | Principal | Cabeçalho | Sucesso | Erros relevantes (mapeados pelas exceções da fase-1) |
 |---|---|---|---|---|
-| `POST /v1/organizacoes` | revendedor | `Idempotency-Key` obrigatória | 201 (replay 200 + `Idempotent-Replay: true`); `dados.uuid`, `dados.estado` | 403 `revendedor_suspenso`/`revendedor_encerrado`/escopo; 409 `chave_idempotencia_reutilizada`/`operacao_em_andamento`; 422 (documento, `limite_organizacoes`, `escopos` além de `escopos_maximos`) |
+| `POST /v1/organizacoes` | revendedor | `Idempotency-Key` obrigatória | 201 com recurso na raiz (`uuid`, `nome`, `documento`, `estado`, `usuario_inicial`, `vinculo`); replay 200 envelopa em `dados` + `Idempotent-Replay: true` | 403 `revendedor_suspenso`/`revendedor_encerrado`/escopo; 409 `chave_idempotencia_reutilizada`/`operacao_em_andamento`; 422 (documento, `limite_organizacoes`, `escopos` além de `escopos_maximos`) |
 | `POST /v1/organizacoes/{uuid}/credenciais` | revendedor | obrigatória | 200; segredo só na execução original | 404 `organizacao_nao_autorizada`; 409 `credencial_nome_duplicado`; 422 |
 | `GET /v1/organizacoes/{uuid}/credenciais` | revendedor | — | 200 `dados[]` (`client_id`, `nome`, `escopos`, `revogada_em`, …; nunca segredo) | 404 `organizacao_nao_autorizada` |
 | `POST .../credenciais/{clientId}/rotacao` | revendedor | obrigatória | 200 `client_secret` (original) ou `segredo_disponivel:false` (replay) | 404 `credencial_nao_encontrada`/`organizacao_nao_autorizada`; 409 `credencial_revogada`/`chave_idempotencia_reutilizada` |
@@ -147,7 +147,7 @@ Perguntas ao usuário: **nenhuma**. RD10 e RD16 ficam **confirmadas** com as res
 - `NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA` passa a ter **10** entradas: as 7 atuais + `/v1/organizacoes`, `/v1/organizacoes/{ref}/credenciais`, `/v1/organizacoes/{ref}/credenciais/{ref}/rotacao`.
 - `NotaFlowsPrincipal::delegado(string $clientId, string $clientSecret, ?array $escopos = null)` e `escopos(): ?array`; `revendedor()` retorna `escopos() === null`.
 - `NotaFlowsTokenManager`: o campo `scope` do `POST /oauth/token` = `implode(' ', $principal->escopos())` para delegado com escopos; **omitido** para delegado sem escopos; `config('notaflows.oauth_scope')` só para o revendedor.
-- `config/notaflows.php`: chaves `escopos_vinculo` e `nome_credencial_delegada` (valores da seção 4.2). `.env.example` não muda (valores fixos em config).
+- `config/notaflows.php`: chaves `escopos_vinculo` e `nome_credencial_delegada` (valores da seção 4.2); default de `oauth_scope` com os 6 escopos do MLP (`organizacoes:provisionar notas:emitir notas:consultar certificados:gerir organizacoes:gerir webhooks:gerir`), documentado no `.env.example`.
 - `NotaFlowsContratoPinadoTest`: o teste de rotas é atualizado para 10 (e continua conferindo cada padrão contra o YAML pinado).
 
 **Comportamento por modo:** N/A: sem estado compartilhado novo (a chave de cache do token não muda).
@@ -225,7 +225,7 @@ Perguntas ao usuário: **nenhuma**. RD10 e RD16 ficam **confirmadas** com as res
 
 **Depende de:** T2.1.
 
-**Contrato:** métodos e assinaturas da seção 4.2; `final class` em `App\Services\NotaFlows`; registro por autowiring (recebe `NotaFlowsContract`); extração tolerante: `client_id`/`client_secret`/`segredo_disponivel` aceitos em `dados.*` **ou** na raiz; `segredo_disponivel` = `false` quando `$resposta->ehReplayIdempotente()` **ou** o campo for `false` **ou** `client_secret` ausente/vazio.
+**Contrato:** métodos e assinaturas da seção 4.2; `final class` em `App\Services\NotaFlows`; registro por autowiring (recebe `NotaFlowsContract`); extração tolerante: `uuid`/`estado` aceitos na raiz (201) ou em `dados` (replay 200), e `client_id`/`client_secret`/`segredo_disponivel` aceitos em `dados.*` **ou** na raiz; `segredo_disponivel` = `false` quando `$resposta->ehReplayIdempotente()` **ou** o campo for `false` **ou** `client_secret` ausente/vazio.
 
 **Comportamento por modo:** N/A: sem estado compartilhado (stateless).
 
@@ -623,7 +623,7 @@ T2.1 e T2.2 em paralelo; T2.5, T2.6, T2.7 e T2.8 em paralelo após suas dependê
 | D-2 | Revogação individual de credencial (`DELETE .../credenciais/{clientId}`, fora do contrato pinado) e limpeza de órfãs (`credencial_irrecuperavel`) | fase futura; exige atualizar contrato pinado |
 | D-3 | Rotação de `APP_KEY` exige recriptografar `credencial_secret` (e segredo de webhook da fase-6) — runbook | fase-6 (runbook de operação), dono: operação |
 | D-4 | Regra "só o resolver lê o segredo" é imposta por teste de varredura (`test_segredo_so_e_referenciado_por_classes_permitidas`), não por tipo | T2.7; aceito |
-| D-5 | Confirmar com a NotaFlows: nomes dos campos da resposta de `POST .../credenciais` e parâmetro de paginação `apos_id` de `GET /v1/revendedor/organizacoes` | smoke T2.10, dono: Neurabar + NotaFlows |
+| D-5 | Confirmado no smoke: `POST /v1/organizacoes` devolve recurso na raiz no 201 e em `dados` no replay 200. Ainda confirmar com a NotaFlows: nomes dos campos da resposta de `POST .../credenciais` (criação 201/replay 200) e `GET .../credenciais`, e parâmetro de paginação `apos_id` de `GET /v1/revendedor/organizacoes` | smoke T2.10, dono: Neurabar + NotaFlows |
 | D-6 | Segredo de webhook (RD10, 2ª metade) | fase-6 |
 
 ## 11. Rastreabilidade e evidência

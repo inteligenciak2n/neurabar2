@@ -89,10 +89,22 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
 
     private function responderOrganizacao(string $uuid, string $estado = 'ativa', int $status = 201, array $headers = []): void
     {
+        $recurso = [
+            'uuid' => $uuid,
+            'nome' => 'Bar Teste',
+            'documento' => '11222333000181',
+            'estado' => $estado,
+            'usuario_inicial' => ['nome' => 'Dono Inicial', 'email' => 'owner@example.com'],
+            'vinculo' => ['estado' => 'ativo', 'escopos' => config('notaflows.escopos_vinculo')],
+        ];
+
+        // Real: 201 devolve o recurso na raiz; replay 200 envelopa em `dados`.
+        $corpo = $status === 201 ? $recurso : ['dados' => $recurso];
+
         $this->fake->responder(
             'POST',
             '/v1/organizacoes',
-            new NotaFlowsResposta($status, ['dados' => ['uuid' => $uuid, 'estado' => $estado]], $headers),
+            new NotaFlowsResposta($status, $corpo, $headers),
         );
     }
 
