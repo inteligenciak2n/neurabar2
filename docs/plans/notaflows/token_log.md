@@ -10,3 +10,4 @@
 |venus-revisa-plano|2721080|$0.0994|2026-12-21T15:45:38-03:00|docs/plans/notaflows/fase-1-conectividade-notaflows.md|fase-1|deepseek/deepseek-v4-pro#max|
 |mercurio-detalha-plano|1861640|$0.9062|2026-12-21T15:51:47-03:00|docs/plans/notaflows/fase-2-provisionamento-ponta-a-ponta.md|fase-2|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|24988012|$0.2382|2026-12-21T16:07:15-03:00|docs/plans/notaflows/fase-2-provisionamento-ponta-a-ponta.md|fase-2|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|3998320|$0.2196|2026-12-21T16:16:08-03:00|docs/plans/notaflows/fase-2-provisionamento-ponta-a-ponta.md|fase-2|deepseek/deepseek-v4-pro#max|
