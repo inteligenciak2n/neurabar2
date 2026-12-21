@@ -25,6 +25,7 @@ final class NotaFlowsProvisionamentoException extends RuntimeException
         'credencial_resposta_invalida',
         'organizacao_resposta_invalida',
         'organizacao_nao_ativa',
+        'fiscal_em_andamento',
     ];
 
     public function __construct(string $message, private readonly string $codigo)

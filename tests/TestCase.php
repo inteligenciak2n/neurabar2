@@ -113,6 +113,7 @@ abstract class TestCase extends BaseTestCase
     private const OPERATIONAL_TABLES = [
         'kitchen_stations',
         'venue_settings',
+        'venue_fiscal_settings',
         'preparation_statuses',
         'service_locations',
         'menus',

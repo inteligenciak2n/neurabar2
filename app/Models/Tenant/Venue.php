@@ -14,6 +14,7 @@ use App\Models\Settings\PreparationStatus;
 use App\Models\Settings\ServiceLocation;
 use App\Models\Settings\Tab;
 use App\Models\Settings\TabSeries;
+use App\Models\Settings\VenueFiscalSettings;
 use App\Models\Settings\VenueSettings;
 use App\Models\User;
 use App\Models\UserVenue;
@@ -102,6 +103,11 @@ class Venue extends Model
     public function settings(): HasOne
     {
         return $this->hasOne(VenueSettings::class);
+    }
+
+    public function fiscalSettings(): HasOne
+    {
+        return $this->hasOne(VenueFiscalSettings::class);
     }
 
     public function notaFlowsOrganizacao(): HasOne

@@ -31,6 +31,14 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
      */
     private array $idempotencia = [];
 
+    /**
+     * Últimas partes multipart recebidas (fora de `requisicoes()` para nunca
+     * expor conteúdo sensível em serialização de rastreio).
+     *
+     * @var list<array{name: string, contents: mixed, filename?: string}>
+     */
+    private array $multipartRecebido = [];
+
     public function responder(string $metodo, string $caminho, NotaFlowsResposta|NotaFlowsException $resultado): self
     {
         $this->respostas[$this->chaveResposta($metodo, $caminho)][] = $resultado;
@@ -65,6 +73,11 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
         NotaFlowsValidadorRequisicao::validar($metodo, $caminho, $corpo, $chaveIdempotencia, $multipart);
 
         $metodo = strtoupper($metodo);
+
+        if ($multipart !== []) {
+            $this->multipartRecebido = $multipart;
+        }
+
         $this->registrarRequisicao(
             $principal->rotulo(),
             $metodo,
@@ -131,6 +144,14 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
     public function requisicoes(): array
     {
         return $this->requisicoes;
+    }
+
+    /**
+     * @return list<array{name: string, contents: mixed, filename?: string}>
+     */
+    public function multipartRecebido(): array
+    {
+        return $this->multipartRecebido;
     }
 
     public function afirmarEnviado(string $metodo, string $caminho): void

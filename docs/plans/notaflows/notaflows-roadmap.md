@@ -205,7 +205,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 |---|---|---|---|
 | fase-1 | Conectividade NotaFlows (OAuth2 + cliente HTTP) | [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md) | Implementada |
 | fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-ponta.md) | Implementada |
-| fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | [fase-3-configuracao-fiscal-api.md](fase-3-configuracao-fiscal-api.md) | Planejada |
+| fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | [fase-3-configuracao-fiscal-api.md](fase-3-configuracao-fiscal-api.md) | Em revisão |
 | fase-4 | Catálogo fiscal de produtos | - | Sem spec |
 | fase-5 | Emissão de NFC-e | - | Sem spec |
 | fase-6 | Sincronização por webhook (status, XML, PDF) | - | Sem spec |
