@@ -283,7 +283,7 @@ Base `NotaFlowsException extends RuntimeException` com `status(): ?int`, `codigo
 **Não fazer:**
 - Não cachear o token em propriedade estática/singleton — vaza entre testes e requests (P4).
 - Não colocar o secret na chave de cache nem no log.
-- Não passar `scope` no `POST` token (mudaria os escopos efetivos).
+- Não enviar `scope` arbitrário: usar apenas o valor de `config('notaflows.oauth_scope')` (env `NOTA_FLOWS_OAUTH_SCOPE`), omitindo o campo quando a config for vazia.
 - Não usar TTL ≥ 900.
 
 **Armadilhas:** P1 (estado compartilhado: o cache é o único estado e tem ciclo definido), P4, P6 (teste em `array` não prova lock real — ver Riscos), P18.
