@@ -74,3 +74,43 @@ Todas as edições temporárias foram revertidas (`git checkout`); working tree 
 3. Confirmar no smoke as premissas D-5 (campos de resposta de `POST .../credenciais`, paginação `apos_id`/`proximo_apos_id`) — extração tolerante e limite de 50 páginas já implementados como mitigação.
 
 **Pergunta de decisão humana (bloqueio):** o critério de saída §8 item 11 e o critério macro da fase-2 exigem execução real do provisionamento em homologação (efeito externo: cria organização/credencial reais). Aprovar exige essa evidência (a skill não presume evidência ausente).
+
+## 6. Re-revisão — validação das correções e fechamento do smoke (2026-12-21)
+
+> Rodada de re-revisão (modo fechamento) do commit `c196879f671a4c362a4b780f41e3fd92ed2c3e62` contra o baseline da rodada anterior `be5c5dc`. Escopo: diff `be5c5dc..HEAD` + critérios dependentes + suíte completa. Decisão humana do smoke real **resolvida** (executada pela Sol em homologação; evidências abaixo).
+
+### 6.1 Correções validadas (diff `be5c5dc..HEAD`)
+
+| # | Correção | Arquivos | Validação |
+|---|---|---|---|
+| 1 | `provisionar()` extrai `uuid`/`estado` da **raiz (201)** ou de **`dados` (replay 200)** | `NotaFlowsOrganizacoesApi` | `test_provisionar_extrai_recurso_da_raiz_no_201_e_de_dados_no_replay_200` |
+| 2 | `oauth_scope` default com 6 escopos do MLP (token do revendedor) | `config/notaflows.php`, `.env.example` | `config:show notaflows.oauth_scope`; `test_revendedor_continua_enviando_oauth_scope` |
+| 3 | **RD16 confirmada**: `escopos_vinculo` (6) = `organizacoes:provisionar` + 5 do MLP (pré-condição do provedor, imutável) | `config/notaflows.php`, action, factory, spec D3/RD16 | `test_fluxo_feliz_chega_a_ativo` (assert 6 no vínculo) |
+| 4 | `escopos_credencial_delegada` (5) separado; `organizacoes:provisionar` não concedível à credencial (422 real) | `config`, action, resolver | `test_fluxo_feliz_chega_a_ativo` (assert 5 na credencial), `CredencialResolverTest::test_devolve_principal_delegado_com_escopos` (5, sem `organizacoes:provisionar`) |
+| 5 | 409 `chave_idempotencia_reutilizada` na credencial → incrementa `tentativa_credencial` e reenvia 1× com chave nova | action | `test_409_chave_idempotencia_reutilizada_incrementa_tentativa_e_reenvia`, `test_409_chave_idempotencia_reutilizada_persistente_propaga` |
+| 6 | 403 `escopo_insuficiente` na credencial fail-closed, **sem retry** | action | `test_escopo_insuficiente_na_credencial_propaga_sem_retry` |
+
+Nenhuma regressão identificada no diff das correções; contratos públicos preservados (a mudança do resolver de `$vinculo->escopos` → `config('notaflows.escopos_credencial_delegada')` está refletida na spec §4.2/T2.7 e é coerente: a coluna `escopos` guarda o vínculo (6), o principal delegado pede os 5 concedíveis).
+
+### 6.2 Smoke real em homologação (T2.10) — evidência humana (Sol)
+
+- `notaflows:provisionar` (driver real): exit 0 — org `1226b410-a720-4f75-9049-58cac7936f95` (201, vínculo ativo de 6 escopos); credencial delegada `01a29a4a-c865-704d-83ef-ea79c5a5dd3b`; estado local `ativo`.
+- `notaflows:reconciliar`: exit 0, 0 divergências (org de diagnóstico encerrada via `DELETE /v1/organizacoes/{uuid}/vinculo` → 204).
+- `notaflows:rotacionar-credencial`: exit 0.
+- Replay de `notaflows:provisionar`: exit 0 (no-op idempotente, mesma org/credencial).
+- Observação operacional: em Sail, `NOTA_FLOWS_DRIVER=real` deve ir dentro do container (`docker compose exec -e …`), não exportado no host.
+
+### 6.3 Comandos desta rodada (resultados)
+
+| Comando | Resultado |
+|---|---|
+| `vendor/bin/sail composer test` | pass — **4 skipped, 1255 passed (8514 assertions)**, 86.75s, exit 0 |
+| `vendor/bin/sail artisan test --compact tests/Unit/NotaFlows tests/Feature/NotaFlows` | pass — **200 passed (1378 assertions)** |
+| `vendor/bin/sail bin pint --dirty --format agent` | pass (`{"tool":"pint","result":"passed"}`) |
+| `verificar_spec.py --nivel grande --testes` | pass — **67 testes nomeados, 0 ausentes** |
+
+Nota de transparência: a primeira execução de `composer test` nesta rodada acusou 9 falhas transitórias (`column "preferred_phone_hand" ... does not exist`) por execução paralela de duas suítes contra os mesmos bancos de teste — cenário documentado em `tests/RefreshAllDatabases.php:29-33`. Re-executada isoladamente, a suíte passa limpa (contagem acima); os 9 casos não têm relação com a fase-2.
+
+### 6.4 Veredito final
+
+**Aprovado.** Zero achados de código; todas as correções pós-smoke validadas por teste; smoke real em homologação com evidência humana registrada; todos os critérios de saída (§8) atendidos com evidência. Pendências restantes: **nenhuma** impeditiva (D-1 a D-6 seguem como dívidas com dono na spec §10).

@@ -1,6 +1,6 @@
 # fase-2 — Provisionamento ponta a ponta (organização + credencial delegada) (plano detalhado)
 
-> **Status: Em revisão** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Implementada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-2). Depende de: fase-1 (Implementada; [fase-1-conectividade-notaflows.md](fase-1-conectividade-notaflows.md)). Base normativa: RD1, RD2, RD10, RD11, RD13, RD16 (fechadas na seção 3), contrato pinado `contracts/v1-revendedor.yaml` 2.0.0, aprendizados do `AGENTS.md` (transação na conexão correta, Contract+Fake+Real, mensagens de erro em inglês simples no backend).
 
@@ -590,17 +590,17 @@ T2.1 e T2.2 em paralelo; T2.5, T2.6, T2.7 e T2.8 em paralelo após suas dependê
 
 ## 8. Critérios de saída
 
-- [ ] Rotas de provisionamento exigem chave localmente e o token do delegado pede só seus escopos — verificação: `vendor/bin/sail artisan test --compact tests/Unit/NotaFlows tests/Feature/NotaFlows` → 0 falhas, testes novos de T2.1 presentes.
-- [ ] Tabela `notaflows_organizacoes` na conexão `saas` com segredo criptografado e sem vazamento — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsOrganizacao` → ≥ 8 verdes.
-- [ ] Provisionamento idempotente e recuperável (replay, crash entre passos, segredo perdido) — verificação: `vendor/bin/sail artisan test --compact --filter=ProvisionarOrganizacaoNotaFlowsActionTest` → ≥ 20 verdes.
-- [ ] Rotação de segredo grava o novo segredo e invalida o token em cache — verificação: `--filter=RotacionarCredencialNotaFlowsActionTest` → ≥ 9 verdes.
-- [ ] Encerramento apaga a credencial local só após sucesso do provedor — verificação: `--filter=EncerrarVinculoNotaFlowsActionTest` → ≥ 7 verdes.
-- [ ] Resolver é o único consumidor do segredo (isolamento entre venues) — verificação: `--filter=CredencialResolverTest` → ≥ 8 verdes; `grep -rn "credencial_secret" app --include=*.php` → só arquivos da allow-list de T2.7.
-- [ ] Reconciliação agendada, somente reporta divergências estruturais — verificação: `--filter=ReconciliarOrganizacoesCommandTest` → ≥ 9 verdes; `vendor/bin/sail artisan schedule:list | grep notaflows:reconciliar` → 1 linha.
-- [ ] Backoffice e comandos operam sem expor segredo — verificação: `--filter="VenueNotaFlowsControllerTest|ProvisionarNotaFlowsCommandTest"` → ≥ 12 verdes; `vendor/bin/sail npm run build` → exit 0.
-- [ ] Controle negativo dos mecanismos críticos (cast `encrypted`, `invalidar()` pós-rotação, escopos por principal, corpo congelado, ordem apagar×chamar) — verificação: cada teste "controle negativo" da seção 6 falha quando o mecanismo é removido (experimento registrado na revisão).
-- [ ] Suíte completa e formatação — verificação: `vendor/bin/sail artisan test --compact` → 0 falhas; `vendor/bin/sail bin pint --dirty --format agent` → sem pendências.
-- [ ] Smoke real em homologação: org provisionada, listada por `notaflows:reconciliar` (exit 0), replay sem duplicar, rotação operante — verificação: evidência humana anotada na revisão (comandos e saídas sem segredo).
+- [x] Rotas de provisionamento exigem chave localmente e o token do delegado pede só seus escopos — verificação: `vendor/bin/sail artisan test --compact tests/Unit/NotaFlows tests/Feature/NotaFlows` → 0 falhas (200 passed/1378 assertions), testes novos de T2.1 presentes.
+- [x] Tabela `notaflows_organizacoes` na conexão `saas` com segredo criptografado e sem vazamento — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsOrganizacao` → ≥ 8 verdes (9 passed).
+- [x] Provisionamento idempotente e recuperável (replay, crash entre passos, segredo perdido) — verificação: `vendor/bin/sail artisan test --compact --filter=ProvisionarOrganizacaoNotaFlowsActionTest` → ≥ 20 verdes (27 passed).
+- [x] Rotação de segredo grava o novo segredo e invalida o token em cache — verificação: `--filter=RotacionarCredencialNotaFlowsActionTest` → ≥ 9 verdes (9 passed).
+- [x] Encerramento apaga a credencial local só após sucesso do provedor — verificação: `--filter=EncerrarVinculoNotaFlowsActionTest` → ≥ 7 verdes (8 passed).
+- [x] Resolver é o único consumidor do segredo (isolamento entre venues) — verificação: `--filter=CredencialResolverTest` → ≥ 8 verdes (10 passed); `grep -rn "credencial_secret" app --include=*.php` → só arquivos da allow-list de T2.7.
+- [x] Reconciliação agendada, somente reporta divergências estruturais — verificação: `--filter=ReconciliarOrganizacoesCommandTest` → ≥ 9 verdes (12 passed); `vendor/bin/sail artisan schedule:list | grep notaflows:reconciliar` → 1 linha.
+- [x] Backoffice e comandos operam sem expor segredo — verificação: `--filter="VenueNotaFlowsControllerTest|ProvisionarNotaFlowsCommandTest"` → ≥ 12 verdes (22 passed); `vendor/bin/sail npm run build` → exit 0.
+- [x] Controle negativo dos mecanismos críticos (cast `encrypted`, `invalidar()` pós-rotação, escopos por principal, corpo congelado, ordem apagar×chamar) — verificação: 8 experimentos de remoção executados e registrados na revisão (`fase-2-...-code-review.md` §3): cada proteção removida faz a suíte falhar.
+- [x] Suíte completa e formatação — verificação: `vendor/bin/sail composer test` → 0 falhas (4 skipped, 1255 passed/8514 assertions); `vendor/bin/sail bin pint --dirty --format agent` → sem pendências.
+- [x] Smoke real em homologação: org provisionada, listada por `notaflows:reconciliar` (exit 0), replay sem duplicar, rotação operante — verificação: evidência humana (Sol) anotada na revisão (org `1226b410-…`, credencial `01a29a4a-…`, comandos e saídas sem segredo).
 
 **Definição de pronto:** todos os critérios acima marcados pela revisão (`venus-revisa-plano`) com evidência, `docs/plans/notaflows/contracts/README.md` atualizado, índice do roadmap `Implementada`, nenhuma dívida sem dono.
 
@@ -633,25 +633,25 @@ T2.1 e T2.2 em paralelo; T2.5, T2.6, T2.7 e T2.8 em paralelo após suas dependê
 
 | Requisito | Tarefa | Artefato | Teste | Evidência |
 |---|---|---|---|---|
-| Rotas de provisionamento exigem `Idempotency-Key` | T2.1 | `NotaFlowsRotas` | `NotaFlowsValidadorRequisicaoTest::test_rotas_de_provisionamento_exigem_chave` | _(preenchida na revisão)_ |
-| Delegado pede só seus escopos (RD16) | T2.1 | `NotaFlowsPrincipal`, `NotaFlowsTokenManager` | `NotaFlowsTokenManagerTest::test_delegado_envia_somente_seus_escopos` | _(preenchida na revisão)_ |
-| Vínculo na `saas`, 1 por venue (RD1, RD11) | T2.2 | migration, `NotaFlowsOrganizacao` | `NotaFlowsOrganizacaoModelTest::test_venue_id_e_unico` | _(preenchida na revisão)_ |
-| Credencial criptografada (RD10) | T2.2 | cast `encrypted` | `test_secret_fica_criptografado_no_banco` | _(preenchida na revisão)_ |
-| Segredo não vaza | T2.2, T2.9 | `$hidden`, allow-list Inertia | `test_secret_nao_vaza_em_serializacao`, `test_show_nao_expoe_segredo` | _(preenchida na revisão)_ |
-| Cliente das 6 rotas do revendedor | T2.3 | `NotaFlowsOrganizacoesApi` | `NotaFlowsOrganizacoesApiTest::test_provisionar_envia_corpo_chave_e_principal_revendedor` | _(preenchida na revisão)_ |
-| Provisionar org com `usuario_inicial` e `escopos` (RD1, RD16) | T2.4 | `ProvisionarOrganizacaoNotaFlowsAction` | `test_fluxo_feliz_chega_a_ativo` | _(preenchida na revisão)_ |
-| Replay idempotente sem duplicar (RD13) | T2.4 | chave `neurabar:org:{venue}` | `test_chave_de_idempotencia_do_provisionamento_e_estavel`, `test_replay_da_organizacao_nao_duplica_linha` | _(preenchida na revisão)_ |
-| Retomada por passo persistido | T2.4 | estados + corpo congelado | `test_falha_na_credencial_retoma_do_passo_persistido`, `test_retry_apos_falha_5xx_na_org_reusa_chave_e_corpo` | _(preenchida na revisão)_ |
-| Recuperação do secret 1× por rotação | T2.4 | passo 6 | `test_credencial_sem_segredo_recupera_por_rotacao` | _(preenchida na revisão)_ |
-| Validar documento/usuário/venue ativo | T2.4 | passo 1 | `test_cnpj_invalido_falha_fechado`, `test_sem_documento_falha_fechado` | _(preenchida na revisão)_ |
-| Rotação grava segredo e invalida token | T2.5 | `RotacionarCredencialNotaFlowsAction` | `test_rotacao_grava_novo_segredo_e_audita`, `test_rotacao_invalida_token_em_cache` | _(preenchida na revisão)_ |
-| Encerrar vínculo e apagar credencial local | T2.6 | `EncerrarVinculoNotaFlowsAction` | `test_encerrar_apaga_credencial_e_marca_encerrado` | _(preenchida na revisão)_ |
-| Resolver único e isolamento | T2.7 | `NotaFlowsCredencialResolver` | `test_isolamento_entre_venues`, `test_segredo_so_e_referenciado_por_classes_permitidas` | _(preenchida na revisão)_ |
-| Reconciliação (comando + schedule) | T2.8 | `ReconciliarOrganizacoesNotaFlowsAction`, `notaflows:reconciliar` | `ReconciliarOrganizacoesCommandTest::test_suspensa_remota_vira_suspenso_local`, `test_schedule_registrado` | _(preenchida na revisão)_ |
-| `revendedor_suspenso` sinalizado, sem alterar estado | T2.4, T2.9 | `ultimo_erro_codigo`, alerta | `test_revendedor_suspenso_nao_altera_estado`, `test_revendedor_suspenso_exibe_alerta` | _(preenchida na revisão)_ |
-| Status e ações no backoffice (papéis) | T2.9 | `VenueNotaFlowsController`, `Show.vue` | `VenueNotaFlowsControllerTest::test_finance_so_le_nao_age` | _(preenchida na revisão)_ |
-| Comandos sem imprimir segredo | T2.9 | 3 comandos | `ProvisionarNotaFlowsCommandTest::test_provisiona_e_nao_imprime_segredo` | _(preenchida na revisão)_ |
-| Smoke real em homologação | T2.10 | procedimento manual | evidência humana | _(preenchida na revisão)_ |
+| Rotas de provisionamento exigem `Idempotency-Key` | T2.1 | `NotaFlowsRotas` | `NotaFlowsValidadorRequisicaoTest::test_rotas_de_provisionamento_exigem_chave` | 200 passed (suíte NotaFlows); `NotaFlowsContratoPinadoTest` confirma 10 rotas × YAML pinado |
+| Delegado pede só seus escopos (RD16) | T2.1 | `NotaFlowsPrincipal`, `NotaFlowsTokenManager` | `NotaFlowsTokenManagerTest::test_delegado_envia_somente_seus_escopos` | 200 passed; `escopos_credencial_delegada` (5) sem `organizacoes:provisionar` |
+| Vínculo na `saas`, 1 por venue (RD1, RD11) | T2.2 | migration, `NotaFlowsOrganizacao` | `NotaFlowsOrganizacaoModelTest::test_venue_id_e_unico` | `--filter=NotaFlowsOrganizacao` 9 passed; `migrate:status` `[3] Ran` |
+| Credencial criptografada (RD10) | T2.2 | cast `encrypted` | `test_secret_fica_criptografado_no_banco` | 9 passed; experimento de remoção do cast → suíte falha |
+| Segredo não vaza | T2.2, T2.9 | `$hidden`, allow-list Inertia | `test_secret_nao_vaza_em_serializacao`, `test_show_nao_expoe_segredo` | 9 passed · 22 passed; experimento de remoção de `$hidden` → falha |
+| Cliente das 6 rotas do revendedor | T2.3 | `NotaFlowsOrganizacoesApi` | `NotaFlowsOrganizacoesApiTest::test_provisionar_envia_corpo_chave_e_principal_revendedor` | 14 passed |
+| Provisionar org com `usuario_inicial` e `escopos` (RD1, RD16) | T2.4 | `ProvisionarOrganizacaoNotaFlowsAction` | `test_fluxo_feliz_chega_a_ativo` | 27 passed (vínculo 6 escopos, credencial 5) |
+| Replay idempotente sem duplicar (RD13) | T2.4 | chave `neurabar:org:{venue}` | `test_chave_de_idempotencia_do_provisionamento_e_estavel`, `test_replay_da_organizacao_nao_duplica_linha` | 27 passed |
+| Retomada por passo persistido | T2.4 | estados + corpo congelado | `test_falha_na_credencial_retoma_do_passo_persistido`, `test_retry_apos_falha_5xx_na_org_reusa_chave_e_corpo` | 27 passed; experimento de remoção do congelamento → falha |
+| Recuperação do secret 1× por rotação | T2.4 | passo 6 | `test_credencial_sem_segredo_recupera_por_rotacao` | 27 passed |
+| Validar documento/usuário/venue ativo | T2.4 | passo 1 | `test_cnpj_invalido_falha_fechado`, `test_sem_documento_falha_fechado` | 27 passed |
+| Rotação grava segredo e invalida token | T2.5 | `RotacionarCredencialNotaFlowsAction` | `test_rotacao_grava_novo_segredo_e_audita`, `test_rotacao_invalida_token_em_cache` | 9 passed; experimento de remoção de `invalidar()` → falha |
+| Encerrar vínculo e apagar credencial local | T2.6 | `EncerrarVinculoNotaFlowsAction` | `test_encerrar_apaga_credencial_e_marca_encerrado` | 8 passed; experimento de inversão apagar×chamar → falha |
+| Resolver único e isolamento | T2.7 | `NotaFlowsCredencialResolver` | `test_isolamento_entre_venues`, `test_segredo_so_e_referenciado_por_classes_permitidas` | 10 passed · 2 passed; grep `credencial_secret` só na allow-list |
+| Reconciliação (comando + schedule) | T2.8 | `ReconciliarOrganizacoesNotaFlowsAction`, `notaflows:reconciliar` | `ReconciliarOrganizacoesCommandTest::test_suspensa_remota_vira_suspenso_local`, `test_schedule_registrado` | 12 passed; `schedule:list` 1 linha (06:00) |
+| `revendedor_suspenso` sinalizado, sem alterar estado | T2.4, T2.9 | `ultimo_erro_codigo`, alerta | `test_revendedor_suspenso_nao_altera_estado`, `test_revendedor_suspenso_exibe_alerta` | 27 passed · 22 passed |
+| Status e ações no backoffice (papéis) | T2.9 | `VenueNotaFlowsController`, `Show.vue` | `VenueNotaFlowsControllerTest::test_finance_so_le_nao_age` | 22 passed; `route:list --name=notaflows` 5 rotas |
+| Comandos sem imprimir segredo | T2.9 | 3 comandos | `ProvisionarNotaFlowsCommandTest::test_provisiona_e_nao_imprime_segredo` | 22 passed |
+| Smoke real em homologação | T2.10 | procedimento manual | evidência humana | Sol: provisionar/reconciliar/rotacionar/replay exit 0; org `1226b410-…`, credencial `01a29a4a-…` (code-review §6.2) |
 
 ## 12. Protocolo de revisão
 
