@@ -6,7 +6,11 @@ use App\Contracts\NotaFlows\NotaFlowsContract;
 use App\Enums\NotaFlowsVinculoEstado;
 use App\Enums\ProfileEnum;
 use App\Enums\UserRole;
+use App\Exceptions\NotaFlows\NotaFlowsAcessoNegadoException;
+use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
+use App\Http\Controllers\Platform\VenueNotaFlowsController;
 use App\Models\NotaFlowsOrganizacao;
+use App\Models\NotaFlowsTransferencia;
 use App\Models\Tenant\Corporation;
 use App\Models\Tenant\Venue;
 use App\Models\User;
@@ -340,6 +344,84 @@ class VenueNotaFlowsControllerTest extends TestCase
 
         $this->assertSame(0, NotaFlowsOrganizacao::query()->count());
         $this->assertSame([], $this->fake->requisicoes());
+    }
+
+    public function test_mensagens_amigaveis_de_codigos_novos(): void
+    {
+        $admin = $this->plataforma(ProfileEnum::SuperAdmin);
+
+        // email_dominio_do_representante (validação local RD20)
+        config(['notaflows.dominios_email_representante' => ['neurabar.com']]);
+        $venueEmail = Venue::factory()->create([
+            'name' => 'Bar Dominio',
+            'tax_id' => self::CNPJ_VALIDO,
+            'active' => true,
+        ]);
+        $owner = User::factory()->create(['email' => 'titular@neurabar.com']);
+        $venueEmail->users()->attach($owner->id, ['role' => UserRole::Owner->value]);
+
+        $this->actingAs($admin)
+            ->post(route('platform.corporations.venues.notaflows.provisionar', [$venueEmail->corporation, $venueEmail]), [])
+            ->assertStatus(302)
+            ->assertSessionHas('error', 'The initial user e-mail uses the reseller domain; provide the venue holder e-mail.')
+            ->assertSessionHas('error_codigo', 'email_dominio_do_representante');
+
+        config(['notaflows.dominios_email_representante' => []]);
+
+        // vinculo_sem_escopo (403 do provedor na credencial)
+        $organizacaoUuid = (string) Str::uuid();
+        [$venueEscopo, $corporationEscopo] = $this->criarVenueComOwner();
+        NotaFlowsOrganizacao::factory()->organizacaoCriada()->create([
+            'venue_id' => $venueEscopo->id,
+            'organizacao_uuid' => $organizacaoUuid,
+        ]);
+        $this->fake->responder(
+            'POST',
+            "/v1/organizacoes/{$organizacaoUuid}/credenciais",
+            new NotaFlowsAcessoNegadoException(
+                'NotaFlows 403 vinculo_sem_escopo: vínculo sem escopo.',
+                403,
+                'vinculo_sem_escopo',
+                'Vínculo sem escopo.',
+            ),
+        );
+
+        $this->actingAs($admin)
+            ->post(route('platform.corporations.venues.notaflows.provisionar', [$corporationEscopo, $venueEscopo]), [])
+            ->assertStatus(302)
+            ->assertSessionHas('error', 'NotaFlows link lacks the required scope; re-provision the organization link.')
+            ->assertSessionHas('error_codigo', 'vinculo_sem_escopo');
+
+        // organizacao_nao_resolvida (pedido concluido sem organização resolvível na retomada)
+        [$venueRetomar, $corporationRetomar] = $this->criarVenueComOwner();
+        NotaFlowsTransferencia::factory()->concluida()->create([
+            'venue_id' => $venueRetomar->id,
+            'venue_aberta_id' => $venueRetomar->id,
+            'documento' => '11222333000181',
+            'escopos' => config('notaflows.escopos_vinculo'),
+            'retomada_em' => null,
+        ]);
+        $this->fake->responder('GET', '/v1/revendedor/organizacoes', new NotaFlowsResposta(200, [
+            'dados' => [],
+            'proximo_apos_id' => null,
+        ]));
+
+        $this->actingAs($admin)
+            ->post(route('platform.corporations.venues.notaflows.provisionar', [$corporationRetomar, $venueRetomar]), [])
+            ->assertStatus(302)
+            ->assertSessionHas('error', 'NotaFlows organization could not be resolved after the transfer.')
+            ->assertSessionHas('error_codigo', 'organizacao_nao_resolvida');
+
+        // transferencia_indisponivel (mapeamento no falhar; código de domínio sem gatilho HTTP direto)
+        $controlador = $this->app->make(VenueNotaFlowsController::class);
+        $metodoFalhar = new \ReflectionMethod($controlador, 'falhar');
+        $metodoFalhar->setAccessible(true);
+        $resposta = $metodoFalhar->invoke(
+            $controlador,
+            new NotaFlowsProvisionamentoException('Transfer unavailable.', 'transferencia_indisponivel'),
+        );
+        $this->assertSame('NotaFlows transfer is unavailable.', $resposta->getSession()->get('error'));
+        $this->assertSame('transferencia_indisponivel', $resposta->getSession()->get('error_codigo'));
     }
 
     public function test_erro_de_dominio_vira_flash_sem_500(): void

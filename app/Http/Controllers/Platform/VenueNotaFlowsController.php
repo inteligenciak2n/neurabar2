@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Actions\NotaFlows\AcompanharTransferenciaNotaFlowsAction;
 use App\Actions\NotaFlows\EncerrarVinculoNotaFlowsAction;
 use App\Actions\NotaFlows\ProvisionarOrganizacaoNotaFlowsAction;
 use App\Actions\NotaFlows\ReconciliarOrganizacoesNotaFlowsAction;
@@ -13,6 +14,7 @@ use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\ProvisionarNotaFlowsRequest;
 use App\Models\NotaFlowsOrganizacao;
+use App\Models\NotaFlowsTransferencia;
 use App\Models\Tenant\Corporation;
 use App\Models\Tenant\Venue;
 use Illuminate\Http\RedirectResponse;
@@ -30,8 +32,15 @@ class VenueNotaFlowsController extends Controller
             ->where('venue_id', $venue->id)
             ->first();
 
+        $transferencia = NotaFlowsTransferencia::query()
+            ->where('venue_id', $venue->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
         $podeAgir = $request->user()?->profile === ProfileEnum::SuperAdmin;
         $estado = $vinculo?->estado;
+        $propriedadesTransferencia = $this->propsDaTransferencia($transferencia);
 
         return Inertia::render('Platform/Corporations/Venues/NotaFlows/Show', array_merge(
             [
@@ -40,6 +49,7 @@ class VenueNotaFlowsController extends Controller
             ],
             $this->propsDoVinculo($vinculo),
             [
+                'transferencia' => $propriedadesTransferencia,
                 'pode_provisionar' => $podeAgir
                     && ($estado === null || in_array($estado, [NotaFlowsVinculoEstado::Pendente, NotaFlowsVinculoEstado::OrganizacaoCriada], true)),
                 'pode_rotacionar' => $podeAgir && $estado === NotaFlowsVinculoEstado::Ativo,
@@ -47,6 +57,9 @@ class VenueNotaFlowsController extends Controller
                     && $vinculo !== null
                     && $estado !== NotaFlowsVinculoEstado::Encerrado
                     && $vinculo->organizacao_uuid !== null,
+                'pode_verificar_transferencia' => $podeAgir
+                    && $propriedadesTransferencia !== null
+                    && $propriedadesTransferencia['aberta'],
             ],
         ));
     }
@@ -71,11 +84,44 @@ class VenueNotaFlowsController extends Controller
 
         try {
             $action->execute($venue, $usuarioInicial);
-        } catch (NotaFlowsProvisionamentoException|NotaFlowsException $e) {
+        } catch (NotaFlowsProvisionamentoException $e) {
+            if ($e->codigo() === 'organizacao_em_transferencia') {
+                return back()->with('success', 'NotaFlows transfer request is in progress.');
+            }
+
+            return $this->falhar($e);
+        } catch (NotaFlowsException $e) {
             return $this->falhar($e);
         }
 
         return back()->with('success', 'NotaFlows link provisioned successfully.');
+    }
+
+    public function verificarTransferencia(
+        Corporation $corporation,
+        Venue $venue,
+        AcompanharTransferenciaNotaFlowsAction $action,
+    ): RedirectResponse {
+        $this->ensureVenueBelongsToCorporation($corporation, $venue);
+
+        $transferencia = NotaFlowsTransferencia::query()
+            ->where('venue_id', $venue->id)
+            ->whereNotNull('venue_aberta_id')
+            ->first();
+
+        if ($transferencia === null) {
+            return back()
+                ->with('error', 'NotaFlows transfer request was not found.')
+                ->with('error_codigo', 'transferencia_inexistente');
+        }
+
+        try {
+            $action->execute($transferencia, 5);
+        } catch (NotaFlowsProvisionamentoException|NotaFlowsException $e) {
+            return $this->falhar($e);
+        }
+
+        return back()->with('success', 'NotaFlows transfer request updated.');
     }
 
     public function rotacionar(
@@ -146,6 +192,30 @@ class VenueNotaFlowsController extends Controller
         ];
     }
 
+    /**
+     * Props do último pedido de transferência do venue, sem documento, uuid ou chave (T9.8).
+     *
+     * @return array{estado: string, motivo_recusa: ?string, expira_em: ?string, ultima_consulta_em: ?string, proxima_consulta_em: ?string, ultimo_erro_codigo: ?string, tentativa: int, aberta: bool, retomada: bool}|null
+     */
+    private function propsDaTransferencia(?NotaFlowsTransferencia $transferencia): ?array
+    {
+        if ($transferencia === null) {
+            return null;
+        }
+
+        return [
+            'estado' => $transferencia->estado->value,
+            'motivo_recusa' => $transferencia->motivo_recusa,
+            'expira_em' => $transferencia->expira_em?->toIso8601String(),
+            'ultima_consulta_em' => $transferencia->ultima_consulta_em?->toIso8601String(),
+            'proxima_consulta_em' => $transferencia->proxima_consulta_em?->toIso8601String(),
+            'ultimo_erro_codigo' => $transferencia->ultimo_erro_codigo,
+            'tentativa' => (int) $transferencia->tentativa,
+            'aberta' => $transferencia->venue_aberta_id !== null,
+            'retomada' => $transferencia->retomada_em !== null,
+        ];
+    }
+
     private function falhar(NotaFlowsProvisionamentoException|NotaFlowsException $e): RedirectResponse
     {
         $codigo = $e->codigo() ?? 'erro_desconhecido';
@@ -164,6 +234,10 @@ class VenueNotaFlowsController extends Controller
             'organizacao_nao_ativa' => 'NotaFlows organization is not active.',
             'revendedor_suspenso' => 'NotaFlows reseller suspended.',
             'revendedor_encerrado' => 'NotaFlows reseller closed.',
+            'vinculo_sem_escopo' => 'NotaFlows link lacks the required scope; re-provision the organization link.',
+            'email_dominio_do_representante' => 'The initial user e-mail uses the reseller domain; provide the venue holder e-mail.',
+            'organizacao_nao_resolvida' => 'NotaFlows organization could not be resolved after the transfer.',
+            'transferencia_indisponivel' => 'NotaFlows transfer is unavailable.',
         ];
 
         return back()

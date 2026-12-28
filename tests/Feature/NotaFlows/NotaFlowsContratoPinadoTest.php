@@ -23,7 +23,7 @@ class NotaFlowsContratoPinadoTest extends TestCase
         return base_path('docs/plans/notaflows/contracts');
     }
 
-    public function test_hashes_conferem(): void
+    public function test_hashes_conferem_com_arquivos(): void
     {
         $arquivoSums = $this->diretorioContratos().'/SHA256SUMS';
         $this->assertFileExists($arquivoSums);
@@ -57,11 +57,18 @@ class NotaFlowsContratoPinadoTest extends TestCase
     {
         $this->assertSame('2.0.0', config('notaflows.contract_version'));
 
-        foreach (['v1.yaml', 'v1-revendedor.yaml'] as $arquivo) {
+        // Decisão fase-9 (opção A): v1.yaml segue 2.0.0 e o v1-revendedor.yaml re-pinado é 2.1.0;
+        // contract_version (User-Agent) permanece 2.0.0.
+        $versoesPinadas = [
+            'v1.yaml' => '2.0.0',
+            'v1-revendedor.yaml' => '2.1.0',
+        ];
+
+        foreach ($versoesPinadas as $arquivo => $versao) {
             $spec = $this->spec($arquivo);
 
             $this->assertSame(
-                config('notaflows.contract_version'),
+                $versao,
                 $spec['info']['version'] ?? null,
                 "info.version divergente em {$arquivo}",
             );
@@ -70,7 +77,7 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
     public function test_rotas_que_exigem_chave_tem_idempotency_key_no_spec(): void
     {
-        $this->assertCount(10, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertCount(11, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
 
         $specs = [
             'v1.yaml' => $this->spec('v1.yaml'),
@@ -162,7 +169,27 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
     public function test_hash_dos_contratos_pinados_nao_mudou(): void
     {
-        $this->test_hashes_conferem();
+        $this->test_hashes_conferem_com_arquivos();
+    }
+
+    public function test_yaml_contem_rotas_de_transferencia(): void
+    {
+        $revendedor = $this->spec('v1-revendedor.yaml');
+        $paths = $revendedor['paths'] ?? [];
+        $this->assertIsArray($paths);
+
+        $this->assertIsArray($paths['/v1/transferencias']['post'] ?? null, 'POST /v1/transferencias ausente.');
+        $this->assertIsArray($paths['/v1/transferencias']['get'] ?? null, 'GET /v1/transferencias ausente.');
+        $this->assertIsArray($paths['/v1/transferencias/{uuid}']['get'] ?? null, 'GET /v1/transferencias/{uuid} ausente.');
+
+        $transferencia = $revendedor['components']['schemas']['Transferencia'] ?? null;
+        $this->assertIsArray($transferencia);
+        $propriedades = $transferencia['properties'] ?? [];
+        $this->assertIsArray($propriedades);
+
+        foreach (['uuid', 'estado', 'documento', 'escopos', 'motivo_recusa', 'expira_em', 'criada_em', 'encerrada_em'] as $campo) {
+            $this->assertArrayHasKey($campo, $propriedades, "Transferencia sem campo {$campo}.");
+        }
     }
 
     public function test_rotas_do_smoke_existem_nos_specs(): void

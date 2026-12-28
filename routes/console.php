@@ -29,3 +29,4 @@ Schedule::job(new SweepStaleGatewayWebhookEventsJob)->hourly()->onOneServer()->w
 Schedule::job(new ReleaseExpiredDeliveryOrderCodesJob)->hourly()->onOneServer()->withoutOverlapping();
 Schedule::job(new GenerateInvoicesJob(now()->format('Y-m')))->monthlyOn(1, '00:00')->onOneServer()->withoutOverlapping();
 Schedule::command('notaflows:reconciliar')->dailyAt('06:00')->onOneServer()->withoutOverlapping();
+Schedule::command('notaflows:transferencias:acompanhar')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

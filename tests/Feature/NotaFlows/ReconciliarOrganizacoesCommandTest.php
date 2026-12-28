@@ -169,7 +169,7 @@ class ReconciliarOrganizacoesCommandTest extends TestCase
         $saida = Artisan::output();
 
         $this->assertStringContainsString('notaflows:reconciliar', $saida);
-        $this->assertStringContainsString('0 6 * * *', $saida);
+        $this->assertMatchesRegularExpression('/0\s+6\s+\*\s+\*\s+\*/', $saida);
     }
 
     public function test_falha_da_api_nao_altera_nada(): void

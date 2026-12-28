@@ -26,6 +26,10 @@ final class NotaFlowsProvisionamentoException extends RuntimeException
         'organizacao_resposta_invalida',
         'organizacao_nao_ativa',
         'fiscal_em_andamento',
+        'organizacao_em_transferencia',
+        'organizacao_nao_resolvida',
+        'email_dominio_do_representante',
+        'transferencia_indisponivel',
     ];
 
     public function __construct(string $message, private readonly string $codigo)

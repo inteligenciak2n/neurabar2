@@ -1052,6 +1052,66 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertCount(1, $this->fake->requisicoes());
     }
 
+    public function test_vinculo_sem_escopo_propaga_sem_retry(): void
+    {
+        [$venue] = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+
+        $vinculo = NotaFlowsOrganizacao::factory()->organizacaoCriada()->create([
+            'venue_id' => $venue->id,
+            'organizacao_uuid' => $organizacaoUuid,
+        ]);
+
+        $this->fake->responder(
+            'POST',
+            "/v1/organizacoes/{$organizacaoUuid}/credenciais",
+            new NotaFlowsAcessoNegadoException(
+                'NotaFlows 403 vinculo_sem_escopo: vínculo sem o escopo necessário.',
+                403,
+                'vinculo_sem_escopo',
+                'Vínculo sem escopo.',
+            ),
+        );
+
+        try {
+            $this->action()->execute($venue);
+            $this->fail('Esperava NotaFlowsAcessoNegadoException.');
+        } catch (NotaFlowsAcessoNegadoException $e) {
+            $this->assertSame('vinculo_sem_escopo', $e->codigo());
+        }
+
+        $linha = $vinculo->fresh();
+        $this->assertSame(NotaFlowsVinculoEstado::OrganizacaoCriada, $linha->estado);
+        $this->assertSame('vinculo_sem_escopo', $linha->ultimo_erro_codigo);
+        $this->assertNull($linha->credencial_client_id);
+        $this->assertNull($linha->credencial_secret);
+        $this->assertCount(1, $this->fake->requisicoes());
+    }
+
+    public function test_chave_da_organizacao_inalterada_para_vinculos_existentes(): void
+    {
+        [$venue] = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+        $clientId = (string) Str::uuid();
+
+        NotaFlowsOrganizacao::factory()->pendente()->create([
+            'venue_id' => $venue->id,
+            'corpo_provisionamento' => [
+                'nome' => 'Bar Teste',
+                'documento' => '11222333000181',
+                'usuario_inicial' => ['nome' => 'Dono Inicial', 'email' => 'owner@example.com'],
+            ],
+        ]);
+
+        $this->responderOrganizacao($organizacaoUuid);
+        $this->responderCredencial($organizacaoUuid, $clientId, 'SEGREDO-CHAVE-LEGADA-XYZ');
+
+        $this->action()->execute($venue);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertSame('neurabar:org:'.$venue->id, $requisicoes[0]['chaveIdempotencia']);
+    }
+
     public function test_organizacao_criada_sem_uuid_falha_fechado(): void
     {
         [$venue] = $this->criarVenueComOwner();

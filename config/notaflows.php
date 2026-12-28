@@ -73,4 +73,23 @@ return [
 
     'cache_store' => env('NOTA_FLOWS_CACHE_STORE'),
 
+    // Domínios de e-mail do representante (RD20/D15): e-mail do titular nesses
+    // domínios falha localmente com email_dominio_do_representante. Vazio = desligado.
+    'dominios_email_representante' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', strtolower((string) env('NOTA_FLOWS_DOMINIOS_EMAIL_REPRESENTANTE', ''))),
+    ))),
+
+    // Polling de pedidos de transferência (D8/D7).
+    'transferencia' => [
+        'intervalo_solicitada' => 300,
+        'intervalo_consentida' => 1800,
+        'intervalo_arbitragem' => 21600,
+        'intervalo_conversao_manual' => 21600,
+        'intervalo_cota_minimo' => 3600,
+        'intervalo_retomada' => 600,
+        'backoff_max' => 3600,
+        'lote' => 50,
+    ],
+
 ];

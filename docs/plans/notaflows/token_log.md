@@ -22,3 +22,7 @@
 |sol-roda-plano|146729326|$5.0245|2026-12-23T15:46:04-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |jupiter-cria-plano|5905449|$0.1946|2026-12-28T09:31:08-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|2991308|$0.1763|2026-12-28T14:25:55-03:00|docs/plans/notaflows/fase-3-configuracao-fiscal-api.md|fase-3|deepseek/deepseek-v4-pro#max|
+|mercurio-detalha-plano|2925452|$1.1444|2026-12-28T14:33:59-03:00|docs/plans/notaflows/fase-9-transferencia-organizacao-existente.md|fase-9|deepseek/deepseek-v4-pro#max|
+|marte-implementa-plano|21198306|$0.2761|2026-12-28T15:01:48-03:00|docs/plans/notaflows/fase-9-transferencia-organizacao-existente.md|fase-9|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|2554695|$0.1395|2026-12-28T15:07:39-03:00|docs/plans/notaflows/fase-9-transferencia-organizacao-existente.md|fase-9|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|2571354|$0.0796|2026-12-28T15:18:25-03:00|docs/plans/notaflows/fase-9-transferencia-organizacao-existente.md|fase-9|deepseek/deepseek-v4-pro#max|
