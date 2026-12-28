@@ -66,6 +66,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'card_number',
             'holder_document',
             'gateway_token',
+            'senha',
+            'csc_codigo',
+            'arquivo',
         ]);
 
         $exceptions->renderable(function (Exception $e) {

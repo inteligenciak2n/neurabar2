@@ -1,4 +1,6 @@
 {
+    "Fiscal": "Fiscal",
+    "Fiscal issuer, certificate and CSC settings.": "Configuración de emisor fiscal, certificado y CSC.",
     "Venue Info": "Información del establecimiento",
     "Name, address, contact and call waiter settings.": "Configuración de nombre, dirección, contacto y llamada del camarero.",
     "General": "Modo de trabajo del establecimiento",

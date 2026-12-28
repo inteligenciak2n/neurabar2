@@ -42,6 +42,7 @@ use App\Http\Controllers\Settings\SubscriptionUsageController;
 use App\Http\Controllers\Settings\TabController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\VenueController;
+use App\Http\Controllers\Settings\VenueFiscalController;
 use App\Http\Controllers\Settings\VenuePlanChangeRequestController;
 use App\Http\Controllers\Settings\VenueSettingsController;
 use App\Http\Controllers\Settings\WaiterCallPhraseController;
@@ -288,5 +289,14 @@ Route::middleware([
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+
+        Route::prefix('fiscal')->name('fiscal.')->middleware(['module:fiscal_note', 'role:owner,general_manager'])->group(function () {
+            Route::get('/', [VenueFiscalController::class, 'edit'])->name('edit');
+            Route::put('/', [VenueFiscalController::class, 'update'])->name('update');
+            Route::post('/emitente', [VenueFiscalController::class, 'emitente'])->name('emitente');
+            Route::post('/certificado', [VenueFiscalController::class, 'certificado'])->name('certificado');
+            Route::put('/csc', [VenueFiscalController::class, 'csc'])->name('csc');
+            Route::get('/situacao', [VenueFiscalController::class, 'situacao'])->name('situacao');
+        });
     });
 });

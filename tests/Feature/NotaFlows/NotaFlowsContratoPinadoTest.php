@@ -2,8 +2,12 @@
 
 namespace Tests\Feature\NotaFlows;
 
+use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsPrincipal;
+use App\Services\NotaFlows\NotaFlowsResposta;
 use App\Services\NotaFlows\NotaFlowsRotas;
 use App\Services\NotaFlows\NotaFlowsValidadorRequisicao;
+use Illuminate\Support\Str;
 use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
@@ -195,6 +199,55 @@ class NotaFlowsContratoPinadoTest extends TestCase
             $this->assertSame($tokenEsperado, $tokenUrl, "tokenUrl divergente em {$arquivo}");
             $this->assertSame($servidorEsperado, $spec['servers'][0]['url'] ?? null, "servers[0].url divergente em {$arquivo}");
         }
+    }
+
+    public function test_rotas_fiscais_exigem_chave_e_csc_nao(): void
+    {
+        $v1 = $this->spec('v1.yaml');
+
+        $rotasComChave = [
+            '/v1/certificados',
+            '/v1/emitentes',
+            '/v1/emitentes/{referencia}/series',
+        ];
+
+        foreach ($rotasComChave as $rota) {
+            $post = $v1['paths'][$rota]['post'] ?? null;
+            $this->assertIsArray($post, "POST {$rota} ausente em v1.yaml.");
+            $this->assertTrue(
+                $this->postTemIdempotencyKeyObrigatoria($post, $v1),
+                "POST {$rota} não exige Idempotency-Key no contrato pinado.",
+            );
+
+            $caminhoConcreto = str_replace('{referencia}', (string) Str::uuid(), $rota);
+            $this->assertTrue(
+                NotaFlowsRotas::exigeChaveIdempotencia('POST', $caminhoConcreto),
+                "Neurabar não marca POST {$rota} como rota que exige Idempotency-Key.",
+            );
+        }
+
+        $this->assertContains('/v1/certificados', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertContains('/v1/emitentes', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertContains('/v1/emitentes/{ref}/series', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+
+        $putCsc = $v1['paths']['/v1/emitentes/{referencia}/csc']['put'] ?? null;
+        $this->assertIsArray($putCsc, 'PUT /v1/emitentes/{referencia}/csc ausente em v1.yaml.');
+        $this->assertArrayNotHasKey('parameters', $putCsc, 'PUT .../csc não deve declarar parameters (sem Idempotency-Key).');
+
+        $caminhoCsc = '/v1/emitentes/'.(string) Str::uuid().'/csc';
+        $this->assertFalse(NotaFlowsRotas::exigeChaveIdempotencia('PUT', $caminhoCsc));
+
+        $fake = new FakeNotaFlowsClient;
+        $fake->responder('PUT', $caminhoCsc, new NotaFlowsResposta(204, []));
+        $resposta = $fake->enviar(
+            NotaFlowsPrincipal::delegado('cliente-delegado', 'segredo-delegado'),
+            'PUT',
+            $caminhoCsc,
+            ['id' => '123', 'codigo' => 'CODIGO'],
+        );
+
+        $this->assertSame(204, $resposta->status());
+        $this->assertNull($fake->requisicoes()[0]['chaveIdempotencia']);
     }
 
     public function test_readme_menciona_versao_pinada(): void
