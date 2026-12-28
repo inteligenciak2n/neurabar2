@@ -48,3 +48,18 @@ Observação não bloqueante (não é achado): em `EnviarCertificadoNotaFlowsAct
 ## 5. Validação das correções
 
 Não aplicável — nenhum achado a corrigir nesta rodada.
+
+## 6. Fechamento do gate humano (smoke real) — 2026-12-28
+
+Re-revisão de fechamento: o smoke manual D14(a–e) foi executado pela Sol contra a API real em homologação, fechando os critérios de saída 8, 9 e 12 (que estavam desmarcados). Nenhuma nova inspeção de código foi feita — o veredito de código (aderente, zero achados) permanece.
+
+**Veredito final: aprovado.** Todos os 12 critérios de saída agora têm evidência; a fase permanece `Implementada` (spec e índice do roadmap já marcados).
+
+**Evidência do smoke (2026-12-28, Sol):**
+- Contexto: conta Cardinal convertida de varejo→atacado e vinculada ao revendedor Neurabar como `Organização Administrativa` (uuid `b15482b4-1243-4f7e-bee5-c7409bdc8b9f`, documento `46887210000144`); venue de teste vinculado à org existente; `notaflows:provisionar` (driver real) retomou criando a credencial delegada (exit 0, estado `ativo`).
+- `notaflows:smoke-fiscal <venue> --pfx=/tmp/smoke-cert.pfx --csc-id=<ID>` (senha via `NOTA_FLOWS_SMOKE_PFX_SENHA`, código via `NOTA_FLOWS_SMOKE_CSC`) → **exit 0** com `situacao_inicial: ok` · `emitente: ok ja_configurado: sim` · `emitente_repeticao: ok replay: sim` · `certificado: ok ja_configurado: sim` · `csc: ok` · `situacao_final: ok` · **`pronto: sim`**; nenhum segredo na saída.
+- Premissas D14(a–e) comprovadas: (a) token delegado aceito com os 5 escopos; (b) envelopes raiz/`dados` de emitente/certificado/série/CSC lidos sem divergência; (c) replay `200` (idempotência da 2ª chamada de emitente); (d) `GET /v1/emitentes` lista o emitente; (e) CSC → 204 (`csc: ok`). O emitente/certificado vieram da organização convertida (`ja_configurado: sim`), provando o primeiro uso real do token delegado nas listagens; o CSC foi o único passo efetivamente novo — sem divergência que exija atualizar `contracts/README.md` (T3.9).
+
+**Comandos executados nesta rodada:** nenhum teste re-executado (código inalterado; evidências da rodada anterior permanecem válidas). Leitura/confirmação da spec e do code-review existentes.
+
+**Pendências restantes:** zero.

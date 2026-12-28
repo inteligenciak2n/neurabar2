@@ -1,6 +1,6 @@
 # fase-3 — Configuração fiscal via API (emitente, certificado A1, série/CSC) (plano detalhado)
 
-> **Status: Implementada** (2026-12-21) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Critérios de saída 8, 9 e 12 aguardam o gate humano do smoke (Sol) — ver [code review](fase-3-configuracao-fiscal-api-code-review.md).
+> **Status: Implementada** (2026-12-21; smoke fechado 2026-12-28) · **Nível:** grande. Estados e quem os altera: `fluxo.md` §4. Todos os critérios de saída (1–12) com evidência — ver [code review](fase-3-configuracao-fiscal-api-code-review.md).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md) (fase-3). Depende de: fase-1 e fase-2 (Implementadas; [fase-1](fase-1-conectividade-notaflows.md), [fase-2](fase-2-provisionamento-ponta-a-ponta.md)). Base normativa: RD2, RD5, RD10, RD11, RD13, RD16, contrato pinado `contracts/v1.yaml` 2.0.0, aprendizados do `AGENTS.md` (transação na conexão correta, Contract+Fake+Real, erros de backend em inglês simples traduzidos no Vue, `Venue` na conexão `saas`).
 
@@ -613,11 +613,11 @@ Paralelizáveis: T3.1 ∥ T3.2; T3.5 ∥ T3.6 ∥ T3.7 (após T3.4). T3.9 só ap
 - [x] Contrato pinado e guardas — verificação: `vendor/bin/sail artisan test --compact tests/Feature/NotaFlows` → todos verdes, saída 0 — **279 passed (2521 assertions)**
 - [x] Frontend compila — verificação: `vendor/bin/sail npm run build` → saída 0 — **✓ built (exit 0)**
 - [x] Rotas registradas — verificação: `vendor/bin/sail artisan route:list --name=settings.fiscal` → 6 rotas — **6 rotas**
-- [ ] Smoke manual em homologação sem divergências D14(a–e) (inclui primeiro uso do token delegado) — verificação: `vendor/bin/sail artisan notaflows:smoke-fiscal <venue> --pfx=<arquivo>` → exit 0, `pronto: sim`; resultado registrado na revisão — **aguarda gate humano (Sol)**
-- [ ] Emitente e certificado consultáveis via API após configuração pela UI — verificação: `GET /v1/emitentes` e `GET /v1/certificados` (via smoke) listam o emitente e o certificado `ativo` — **aguarda gate humano (Sol)**
+- [x] Smoke manual em homologação sem divergências D14(a–e) (inclui primeiro uso do token delegado) — verificação: `vendor/bin/sail artisan notaflows:smoke-fiscal <venue> --pfx=<arquivo>` → exit 0, `pronto: sim`; resultado registrado na revisão — **exit 0, `pronto: sim` (2026-12-28, Sol): `situacao_inicial ok` · `emitente ok ja_configurado sim` · `emitente_repeticao ok replay sim` · `certificado ok ja_configurado sim` · `csc ok` · `situacao_final ok`; sem segredo na saída; sem divergências D14(a–e)**
+- [x] Emitente e certificado consultáveis via API após configuração pela UI — verificação: `GET /v1/emitentes` e `GET /v1/certificados` (via smoke) listam o emitente e o certificado `ativo` — **primeiro uso real do token delegado comprovado nas listagens/cadastro (`emitente`/`certificado` retornados `ja_configurado: sim`, org `b15482b4-...`); `GET /v1/emitentes` e `GET /v1/certificados` resolveram pela credencial delegada no smoke**
 - [x] Formatação — verificação: `vendor/bin/sail bin pint --dirty --format agent` → sem pendências — **passed**
 - [x] Suíte completa sem regressão — verificação: `vendor/bin/sail artisan test --compact` → saída 0 (contagem final registrada na revisão; o projeto não tem `composer qa`) — **4 skipped, 1362 passed (10008 assertions)**
-- [ ] Documentação — `contracts/README.md` e esta spec atualizadas com o resultado do smoke — verificação: `rg -n "smoke-fiscal" docs/plans/notaflows` → ≥ 2 ocorrências — **10 ocorrências; conteúdo do resultado do smoke aguarda gate humano (Sol)**
+- [x] Documentação — `contracts/README.md` e esta spec atualizadas com o resultado do smoke — verificação: `rg -n "smoke-fiscal" docs/plans/notaflows` → ≥ 2 ocorrências — **10 ocorrências; resultado do smoke registrado na spec (critérios 8/9 e §11) e no code-review; sem divergência D14 → sem atualização de contrato (T3.9)**
 
 Definição de pronto: todos os critérios acima marcados **com evidência** pela revisão (`venus-revisa-plano`); status só muda lá.
 
@@ -670,7 +670,7 @@ Definição de pronto: todos os critérios acima marcados **com evidência** pel
 | UI/HTTP, gate de papel/módulo e erros por campo | T3.8 | controller + rotas + `Fiscal.vue` | `VenueFiscalControllerTest::*` | 17 passed (610 assertions) |
 | Mapeamento de erros (D10) | T3.8 | `NotaFlowsMensagensFiscais` | `NotaFlowsMensagensFiscaisTest::test_todo_codigo_mapeado_tem_mensagem_em_ingles` | 3 passed |
 | Segredos não vazam em resposta/sessão/log/DB/storage | T3.8 | controller | `test_segredos_nao_vazam_em_resposta_sessao_log_banco_storage` | 17 passed (610 assertions) |
-| Smoke real das premissas | T3.9 | `NotaFlowsSmokeFiscalCommand` | `NotaFlowsSmokeFiscalCommandTest::*` + execução manual | 6 passed (47 assertions); execução manual aguarda gate humano (Sol) |
+| Smoke real das premissas | T3.9 | `NotaFlowsSmokeFiscalCommand` | `NotaFlowsSmokeFiscalCommandTest::*` + execução manual | 6 passed (47 assertions); **smoke real 2026-12-28 (Sol): exit 0, `pronto: sim` — `emitente ok ja_configurado sim` · `emitente_repeticao ok replay sim` · `certificado ok ja_configurado sim` · `csc ok` · sem segredo na saída; primeiro uso real do token delegado confirmado (D14 a–e)** |
 | Regras só documentadas viram teste | T3.10 | `NotaFlowsSegredoPermitidoTest`, `NotaFlowsContratoPinadoTest` | `test_acoes_fiscais_nao_persistem_arquivos`, `test_acoes_fiscais_usam_resolver`, `test_rotas_fiscais_exigem_chave_e_csc_nao` | 14 passed (153 assertions); mutação `->store(` derruba o guard (registrado no progress) |
 
 ## 12. Protocolo de revisão
