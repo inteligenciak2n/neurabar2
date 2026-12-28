@@ -48,5 +48,7 @@
     "Send certificate": "Enviar certificado",
     "CSC ID": "ID del CSC",
     "CSC code": "Código del CSC",
-    "Set CSC": "Definir CSC"
+    "Set CSC": "Definir CSC",
+    "Catalog fiscal": "Catálogo fiscal",
+    "Catalog fiscal: :count items pending": "Catálogo fiscal: :count artículos pendientes"
 }

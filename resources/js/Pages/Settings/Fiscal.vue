@@ -3,7 +3,7 @@ import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import SettingsSectionHeader from '@/Components/SettingsSectionHeader.vue';
 import AppCard from '@/Components/AppCard.vue';
 import AppButton from '@/Components/AppButton.vue';
-import { useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
 
@@ -48,6 +48,10 @@ const props = defineProps({
     vinculo_operavel: {
         type: Boolean,
         default: false,
+    },
+    catalogo_pendencias: {
+        type: Object,
+        default: () => ({ total: 0, venue: [] }),
     },
 });
 
@@ -99,6 +103,10 @@ const serieOk = computed(() => Boolean(props.situacao?.serie_nfce?.configurada))
 const cscOk = computed(() => Boolean(props.situacao?.csc?.configurado));
 const certificadoOk = computed(
     () => Boolean(props.situacao?.certificado?.ativo) && props.situacao?.certificado?.vencido !== true,
+);
+const catalogoOk = computed(
+    () => (props.catalogo_pendencias?.total ?? 0) === 0
+        && (props.catalogo_pendencias?.venue?.length ?? 0) === 0,
 );
 
 const submitFiscal = () => {
@@ -191,6 +199,19 @@ const submitCsc = () => {
                         <span :class="certificadoOk ? 'text-primary' : 'text-destructive'">
                             {{ certificadoOk ? __('OK') : __('Pending') }}
                         </span>
+                    </li>
+                    <li class="flex items-center justify-between gap-2">
+                        <span>{{ __('Catalog fiscal') }}</span>
+                        <Link
+                            :href="route('settings.fiscal.catalogo.index')"
+                            :class="catalogoOk ? 'text-primary underline' : 'text-destructive underline'"
+                        >
+                            {{ catalogoOk
+                                ? __('OK')
+                                : ((props.catalogo_pendencias?.total ?? 0) > 0
+                                    ? __('Catalog fiscal: :count items pending', { count: props.catalogo_pendencias.total })
+                                    : __('Pending')) }}
+                        </Link>
                     </li>
                 </ul>
 

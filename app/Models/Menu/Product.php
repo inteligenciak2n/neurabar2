@@ -2,6 +2,7 @@
 
 namespace App\Models\Menu;
 
+use App\Enums\PerfilTributario;
 use App\Models\Concerns\HasOperationalConnection;
 use App\Models\Settings\KitchenStation;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -42,6 +43,8 @@ class Product extends Model
             'active' => 'boolean',
             'available_for_delivery' => 'boolean',
             'sort_order' => 'integer',
+            'origem' => 'integer',
+            'perfil_tributario' => PerfilTributario::class,
         ];
     }
 

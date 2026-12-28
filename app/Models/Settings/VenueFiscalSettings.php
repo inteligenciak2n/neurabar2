@@ -3,6 +3,7 @@
 namespace App\Models\Settings;
 
 use App\Concerns\BelongsToVenue;
+use App\Enums\PerfilTributario;
 use App\Models\Concerns\HasOperationalConnection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -34,6 +35,12 @@ class VenueFiscalSettings extends Model
         'telefone',
         'serie_nfce',
         'ultimo_numero_nfce',
+        'ncm_padrao',
+        'cfop_padrao',
+        'unidade_padrao',
+        'origem_padrao',
+        'csosn_padrao',
+        'perfil_tributario_padrao',
     ];
 
     protected function casts(): array
@@ -46,6 +53,8 @@ class VenueFiscalSettings extends Model
             'certificado_valido_ate' => 'date',
             'certificado_enviado_em' => 'datetime',
             'csc_configurado_em' => 'datetime',
+            'origem_padrao' => 'integer',
+            'perfil_tributario_padrao' => PerfilTributario::class,
         ];
     }
 }

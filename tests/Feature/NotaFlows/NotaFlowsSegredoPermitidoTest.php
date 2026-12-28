@@ -114,20 +114,29 @@ class NotaFlowsSegredoPermitidoTest extends TestCase
     }
 
     /**
+     * Ações fiscais de configuração (fase-3) que falam com o provedor. As ações
+     * do catálogo fiscal (fase-4) são locais e não usam credencial do provedor.
+     *
      * @return array<string, string>
      */
     private function acoesFiscais(): array
     {
         $conteudos = [];
-        $padrao = '/Fiscal|Certificado|Csc|Emitente/';
+        $nomes = [
+            'CadastrarEmitenteNotaFlowsAction.php',
+            'EnviarCertificadoNotaFlowsAction.php',
+            'DefinirCscNotaFlowsAction.php',
+            'ConsultarSituacaoFiscalNotaFlowsAction.php',
+        ];
 
-        foreach (glob(app_path('Actions/NotaFlows/*.php')) ?: [] as $arquivo) {
-            if (preg_match($padrao, basename($arquivo)) !== 1) {
+        foreach ($nomes as $nome) {
+            $arquivo = app_path('Actions/NotaFlows/'.$nome);
+
+            if (! is_file($arquivo)) {
                 continue;
             }
 
-            $relativo = 'app/Actions/NotaFlows/'.basename($arquivo);
-            $conteudos[$relativo] = (string) file_get_contents($arquivo);
+            $conteudos['app/Actions/NotaFlows/'.$nome] = (string) file_get_contents($arquivo);
         }
 
         ksort($conteudos);

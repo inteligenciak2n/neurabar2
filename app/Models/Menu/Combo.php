@@ -3,6 +3,7 @@
 namespace App\Models\Menu;
 
 use App\Concerns\BelongsToVenue;
+use App\Enums\PerfilTributario;
 use App\Models\Concerns\HasOperationalConnection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -29,6 +30,8 @@ class Combo extends Model
         return [
             'price' => 'decimal:2',
             'active' => 'boolean',
+            'origem' => 'integer',
+            'perfil_tributario' => PerfilTributario::class,
         ];
     }
 

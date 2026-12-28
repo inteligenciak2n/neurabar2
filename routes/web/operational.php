@@ -42,6 +42,7 @@ use App\Http\Controllers\Settings\SubscriptionUsageController;
 use App\Http\Controllers\Settings\TabController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\VenueController;
+use App\Http\Controllers\Settings\VenueFiscalCatalogController;
 use App\Http\Controllers\Settings\VenueFiscalController;
 use App\Http\Controllers\Settings\VenuePlanChangeRequestController;
 use App\Http\Controllers\Settings\VenueSettingsController;
@@ -297,6 +298,14 @@ Route::middleware([
             Route::post('/certificado', [VenueFiscalController::class, 'certificado'])->name('certificado');
             Route::put('/csc', [VenueFiscalController::class, 'csc'])->name('csc');
             Route::get('/situacao', [VenueFiscalController::class, 'situacao'])->name('situacao');
+
+            Route::prefix('catalogo')->name('catalogo.')->group(function () {
+                Route::get('/', [VenueFiscalCatalogController::class, 'index'])->name('index');
+                Route::put('/padroes', [VenueFiscalCatalogController::class, 'padroes'])->name('padroes');
+                Route::put('/produtos/{product}', [VenueFiscalCatalogController::class, 'atualizarProduto'])->name('produtos.update');
+                Route::put('/combos/{combo}', [VenueFiscalCatalogController::class, 'atualizarCombo'])->name('combos.update');
+                Route::put('/lote', [VenueFiscalCatalogController::class, 'lote'])->name('lote');
+            });
         });
     });
 });

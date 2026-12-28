@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\NotaFlows\CadastrarEmitenteNotaFlowsAction;
+use App\Actions\NotaFlows\ConsultarPendenciasCatalogoFiscalAction;
 use App\Actions\NotaFlows\ConsultarSituacaoFiscalNotaFlowsAction;
 use App\Actions\NotaFlows\DefinirCscNotaFlowsAction;
 use App\Actions\NotaFlows\EnviarCertificadoNotaFlowsAction;
@@ -49,13 +50,16 @@ class VenueFiscalController extends Controller
         'ultimo_numero_nfce',
     ];
 
-    public function edit(ConsultarSituacaoFiscalNotaFlowsAction $situacaoAction): Response
-    {
+    public function edit(
+        ConsultarSituacaoFiscalNotaFlowsAction $situacaoAction,
+        ConsultarPendenciasCatalogoFiscalAction $pendenciasCatalogoAction,
+    ): Response {
         /** @var Venue $venue */
         $venue = app('tenant');
 
         $settings = VenueFiscalSettings::query()->where('venue_id', $venue->id)->first();
         $vinculo = NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->first();
+        $pendenciasCatalogo = $pendenciasCatalogoAction->execute($settings);
 
         return Inertia::render('Settings/Fiscal', [
             'settings' => $this->propsSettings($settings),
@@ -67,6 +71,10 @@ class VenueFiscalController extends Controller
             'csc_configurado' => $settings !== null && $settings->csc_configurado_em !== null,
             'situacao' => $situacaoAction->execute($venue),
             'vinculo_operavel' => $vinculo !== null && $vinculo->estado->operavel(),
+            'catalogo_pendencias' => [
+                'total' => $pendenciasCatalogo['total'],
+                'venue' => $pendenciasCatalogo['venue'],
+            ],
         ]);
     }
 
