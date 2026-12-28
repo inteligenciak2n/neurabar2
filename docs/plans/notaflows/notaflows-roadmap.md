@@ -234,7 +234,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-6 | Sincronização por webhook (status, XML, PDF) | - | Sem spec |
 | fase-7 | Cancelamento de NFC-e | - | Sem spec |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
-| fase-9 | Transferência de organização existente (cliente já na NotaFlows) | - | Sem spec |
+| fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Planejada |
 
 ## 12. Próximo passo
 
