@@ -2,12 +2,15 @@
 
 namespace App\Actions\NotaFlows;
 
+use App\Enums\NotaFlowsTransferenciaEstado;
 use App\Enums\NotaFlowsVinculoEstado;
 use App\Enums\UserRole;
 use App\Exceptions\NotaFlows\NotaFlowsConflitoException;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
+use App\Exceptions\NotaFlows\NotaFlowsValidacaoException;
 use App\Models\NotaFlowsOrganizacao;
+use App\Models\NotaFlowsTransferencia;
 use App\Models\Tenant\Venue;
 use App\Services\Audit\AuditLogger;
 use App\Services\NotaFlows\NotaFlowsOrganizacoesApi;
@@ -28,6 +31,8 @@ final class ProvisionarOrganizacaoNotaFlowsAction
     public function __construct(
         private readonly NotaFlowsOrganizacoesApi $api,
         private readonly NotaFlowsTokenManager $tokens,
+        private readonly IniciarTransferenciaNotaFlowsAction $iniciarTransferencia,
+        private readonly RetomarProvisionamentoPosTransferenciaNotaFlowsAction $retomarTransferencia,
     ) {}
 
     public function execute(Venue $venue, ?array $usuarioInicial = null): NotaFlowsOrganizacao
@@ -65,7 +70,27 @@ final class ProvisionarOrganizacaoNotaFlowsAction
 
             try {
                 if ($vinculo->estado === NotaFlowsVinculoEstado::Pendente) {
-                    $vinculo = $this->passoOrganizacao($venue, $vinculo);
+                    $aberta = NotaFlowsTransferencia::query()
+                        ->where('venue_id', $venue->id)
+                        ->whereNotNull('venue_aberta_id')
+                        ->first();
+
+                    if ($aberta !== null) {
+                        if ($aberta->estado === NotaFlowsTransferenciaEstado::Concluida && $aberta->retomada_em === null) {
+                            // Retomar pega o lock do vínculo; solta o atual antes de chamá-lo.
+                            $lock->release();
+                            $adquiriu = false;
+
+                            return $this->retomarTransferencia->execute($aberta);
+                        }
+
+                        throw new NotaFlowsProvisionamentoException(
+                            'Organization transfer is in progress.',
+                            'organizacao_em_transferencia',
+                        );
+                    }
+
+                    $vinculo = $this->passoOrganizacao($venue, $vinculo, $validado['documento']);
                 }
 
                 if ($vinculo->estado === NotaFlowsVinculoEstado::OrganizacaoCriada) {
@@ -119,10 +144,46 @@ final class ProvisionarOrganizacaoNotaFlowsAction
             throw new NotaFlowsProvisionamentoException('Initial user is missing.', 'usuario_inicial_ausente');
         }
 
+        $this->validarDominioEmailRepresentante($usuario['email']);
+
         return [
             'documento' => $documento,
             'usuario_inicial' => $usuario,
         ];
+    }
+
+    /**
+     * RD20/D15: falha local antes de qualquer I/O ou escrita quando o domínio
+     * do e-mail do titular está na lista de domínios do representante.
+     */
+    private function validarDominioEmailRepresentante(string $email): void
+    {
+        $dominios = config('notaflows.dominios_email_representante', []);
+
+        if (! is_array($dominios) || $dominios === []) {
+            return;
+        }
+
+        $posicao = strrpos($email, '@');
+
+        if ($posicao === false) {
+            return;
+        }
+
+        $dominioEmail = strtolower(substr($email, $posicao + 1));
+
+        if ($dominioEmail === '') {
+            return;
+        }
+
+        foreach ($dominios as $dominio) {
+            if (is_string($dominio) && strtolower(trim($dominio)) === $dominioEmail) {
+                throw new NotaFlowsProvisionamentoException(
+                    'Initial user e-mail uses the reseller domain.',
+                    'email_dominio_do_representante',
+                );
+            }
+        }
     }
 
     /**
@@ -251,12 +312,39 @@ final class ProvisionarOrganizacaoNotaFlowsAction
         return $vinculo;
     }
 
-    private function passoOrganizacao(Venue $venue, NotaFlowsOrganizacao $vinculo): NotaFlowsOrganizacao
+    private function passoOrganizacao(Venue $venue, NotaFlowsOrganizacao $vinculo, string $documento): NotaFlowsOrganizacao
     {
         $corpo = is_array($vinculo->corpo_provisionamento) ? $vinculo->corpo_provisionamento : [];
         $corpo['escopos'] = $vinculo->escopos ?? $this->escoposDoVinculo();
+        $tentativa = max(1, (int) ($vinculo->tentativa_organizacao ?? 1));
 
-        $resposta = $this->api->provisionar('neurabar:org:'.$venue->id, $corpo);
+        try {
+            $resposta = $this->api->provisionar($this->chaveOrganizacao($venue, $tentativa), $corpo);
+        } catch (NotaFlowsValidacaoException $e) {
+            if ($e->codigo() === 'email_dominio_do_representante') {
+                // D16: incrementar tentativa e zerar o corpo juntos, na mesma escrita.
+                NotaFlowsOrganizacao::query()->whereKey($vinculo->id)->update([
+                    'tentativa_organizacao' => $tentativa + 1,
+                    'corpo_provisionamento' => null,
+                    'ultimo_erro_codigo' => 'email_dominio_do_representante',
+                ]);
+                $vinculo->refresh();
+            }
+
+            throw $e;
+        } catch (NotaFlowsConflitoException $e) {
+            if ($e->codigo() === 'organizacao_documento_duplicado') {
+                // RD18/ D1: nunca contornar a unicidade — inicia/acompanha a transferência.
+                $this->iniciarTransferencia->execute($venue, $documento);
+
+                throw new NotaFlowsProvisionamentoException(
+                    'Organization transfer is in progress.',
+                    'organizacao_em_transferencia',
+                );
+            }
+
+            throw $e;
+        }
 
         if ($resposta['estado'] !== 'ativa') {
             $vinculo->forceFill([
@@ -527,6 +615,17 @@ final class ProvisionarOrganizacaoNotaFlowsAction
         }
 
         return array_values(array_map(static fn ($escopo): string => (string) $escopo, $escopos));
+    }
+
+    /**
+     * Chave da organização: tentativa 1 mantém a chave legada (compatível com
+     * vínculos já enviados); tentativas seguintes (correção após 422) usam sufixo.
+     */
+    private function chaveOrganizacao(Venue $venue, int $tentativa): string
+    {
+        return $tentativa <= 1
+            ? 'neurabar:org:'.$venue->id
+            : 'neurabar:org:'.$venue->id.':'.$tentativa;
     }
 
     private function limitarTexto(string $valor, int $limite): string

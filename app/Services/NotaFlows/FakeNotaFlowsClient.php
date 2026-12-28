@@ -22,7 +22,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
     private array $respostas = [];
 
     /**
-     * @var list<array{principal: string, metodo: string, caminho: string, corpo: array<string, mixed>, chaveIdempotencia: ?string, multipart: bool}>
+     * @var list<array{principal: string, metodo: string, caminho: string, corpo: array<string, mixed>, chaveIdempotencia: ?string, consulta: array<string, mixed>, multipart: bool}>
      */
     private array $requisicoes = [];
 
@@ -84,6 +84,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
             $caminho,
             $corpo,
             $chaveIdempotencia,
+            $consulta,
             $multipart !== [],
         );
 
@@ -139,7 +140,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
     }
 
     /**
-     * @return list<array{principal: string, metodo: string, caminho: string, corpo: array<string, mixed>, chaveIdempotencia: ?string, multipart: bool}>
+     * @return list<array{principal: string, metodo: string, caminho: string, corpo: array<string, mixed>, chaveIdempotencia: ?string, consulta: array<string, mixed>, multipart: bool}>
      */
     public function requisicoes(): array
     {
@@ -181,7 +182,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
         array $padrao,
         ?NotaFlowsPrincipal $principal = null,
     ): array {
-        $this->registrarRequisicao($principal?->rotulo() ?? 'publico', $metodo, $caminho, [], null, false);
+        $this->registrarRequisicao($principal?->rotulo() ?? 'publico', $metodo, $caminho, [], null, [], false);
 
         $chaveResposta = $this->chaveResposta($metodo, $caminho);
         $resultado = ! empty($this->respostas[$chaveResposta])
@@ -201,6 +202,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
 
     /**
      * @param  array<string, mixed>  $corpo
+     * @param  array<string, mixed>  $consulta
      */
     private function registrarRequisicao(
         string $principal,
@@ -208,6 +210,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
         string $caminho,
         array $corpo,
         ?string $chaveIdempotencia,
+        array $consulta,
         bool $multipart,
     ): void {
         $this->requisicoes[] = [
@@ -216,6 +219,7 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
             'caminho' => $caminho,
             'corpo' => $corpo,
             'chaveIdempotencia' => $chaveIdempotencia,
+            'consulta' => $consulta,
             'multipart' => $multipart,
         ];
     }

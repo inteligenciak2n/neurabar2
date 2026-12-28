@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NotaFlows API — Representante
-  version: 2.0.0
+  version: 2.1.0
   description: "Contrato público da API fiscal `/api/v1` para representantes (revendedores): provisionamento de organizações, credenciais delegadas, vínculos, faturamento de atacado e superfícies compartilhadas (status e MCP)."
 servers:
   - url: https://api.nota-flows.com/api
@@ -11,6 +11,8 @@ tags:
     description: Estado público da plataforma
   - name: Organizacoes
     description: Organizações e vínculos
+  - name: Transferencias
+    description: Solicitações de transferência de organizações entre representantes
   - name: Cobranca
     description: Consumo, faturas e pagamento
 paths:
@@ -433,12 +435,832 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problema"
+  /v1/transferencias:
+    post:
+      tags:
+        - Transferencias
+      summary: Solicita a transferência de uma organização para o representante destino
+      description: >-
+        O representante destino (credencial M2M ou usuário do painel) solicita
+        a transferência de uma organização atendida por outro representante. A
+        unicidade global de `organizacoes.documento` permanece: o cadastro
+        duplicado é recusado com `409 organizacao_documento_duplicado` e a
+        transferência é o caminho oficial para migrar a organização sem fatiar
+        titularidade e guarda fiscal. Exige `Idempotency-Key` (âncora no
+        principal, rota e chave; mesma chave com corpo diferente devolve `409
+        chave_idempotencia_reutilizada`). Limite mensal padrão de 5
+        solicitações por representante no mês do fuso de cobrança; excedente
+        responde `429 limite_de_solicitacoes_atingido` com `Retry-After`. A
+        solicitação aberta expira em 72 horas (`expira_em`) sem consentimento.
+        O representante de origem não é notificado e não enxerga o pedido
+        antes do consentimento. A solicitação dispara, uma única vez por
+        pedido, o convite "Definir senha" (titular ainda não ativado, com
+        destino para a tela de consentimento) ou o aviso de consentimento
+        (titular já ativado) aos proprietários elegíveis; o e-mail do titular
+        não é exposto na resposta. `estado` pode vir `em_arbitragem` quando a
+        organização exige validação pelo suporte (dado legado de domínio ou
+        ausência de titular elegível), sem detalhar o motivo; nesse caso nenhum
+        e-mail é enviado. `webhook_url` é opcional: nesta versão é validado por
+        formato (`https`, host sem userinfo/fragmento/IP literal ou
+        `localhost`), persistido e devolvido. Quando informado, gera um segredo
+        HMAC por pedido (cifrado no banco) devolvido **somente** no `202`
+        inicial em `segredo_assinatura`; o replay idempotente devolve
+        `segredo_disponivel: false`. A URL é conferida contra a allowlist
+        global opcional `TRANSFERENCIAS_WEBHOOK_DOMINIOS_PERMITIDOS` (422
+        `validacao_falhou` em `erros.webhook_url`) e revalidada a cada entrega
+        (guard SSRF https/IP público/sem redirecionamento). Sem a chave
+        `WEBHOOKS_CHAVE_CRIPTOGRAFIA` a solicitação com `webhook_url` falha
+        fechado com `503 webhooks_chave_ausente` antes de qualquer escrita.
+        O resultado terminal (`transferencia.concluida` ou
+        `transferencia.recusada`) é entregue por webhook assinado com
+        `X-Notaflows-Assinatura: t=<unix>,v1=<hex>`, retry com backoff
+        `[60,300,1500,7200,21600]` segundos (6 tentativas) e deduplicação por
+        `referencia`; pedidos criados antes desta versão com `webhook_url` e
+        sem segredo não entregam. O silêncio do representante de origem por 7
+        dias leva o pedido a `em_arbitragem`.
+      operationId: post_v1_transferencias
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitacaoDeTransferencia"
+            example:
+              documento: "11222333000181"
+              escopos:
+                - organizacoes:provisionar
+                - notas:consultar
+              webhook_url: https://webhooks.example.com/receber
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Solicitação criada
+          headers:
+            Location:
+              description: Caminho do recurso criado (`/api/v1/transferencias/{uuid}`).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dados:
+                    $ref: "#/components/schemas/Transferencia"
+                  segredo_assinatura:
+                    type: string
+                    description: Presente somente no 202 inicial quando `webhook_url` foi informado (64 hex; nunca repetido).
+        "200":
+          description: "Replay idempotente da mesma chave e mesmo corpo (`Idempotent-Replay: true`)"
+          headers:
+            Idempotent-Replay:
+              schema:
+                type: string
+                enum:
+                  - "true"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dados:
+                    $ref: "#/components/schemas/Transferencia"
+                  segredo_disponivel:
+                    type: boolean
+                    enum:
+                      - false
+                    description: Presente no replay de pedido com `webhook_url`; o segredo não é reexibido.
+        "400":
+          description: Chave de idempotência ausente ou inválida
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                chave_idempotencia_ausente:
+                  summary: Idempotency-Key ausente
+                  value:
+                    tipo: https://notaflows.local/problemas/chave_idempotencia_ausente
+                    titulo: Chave de idempotência ausente
+                    status: 400
+                    detalhe: Informe o cabeçalho Idempotency-Key.
+                    codigo: chave_idempotencia_ausente
+                chave_idempotencia_invalida:
+                  summary: Idempotency-Key inválida
+                  value:
+                    tipo: https://notaflows.local/problemas/chave_idempotencia_invalida
+                    titulo: Chave de idempotência inválida
+                    status: 400
+                    detalhe: A chave deve ter de 8 a 128 caracteres dentre [A-Za-z0-9._:-].
+                    codigo: chave_idempotencia_invalida
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão (inclui `revendedor_suspenso` e `revendedor_encerrado`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                revendedor_suspenso:
+                  summary: Representante suspenso
+                  value:
+                    tipo: https://notaflows.local/problemas/revendedor_suspenso
+                    titulo: Revendedor suspenso
+                    status: 403
+                    detalhe: O revendedor está suspenso.
+                    codigo: revendedor_suspenso
+                revendedor_encerrado:
+                  summary: Representante encerrado
+                  value:
+                    tipo: https://notaflows.local/problemas/revendedor_encerrado
+                    titulo: Revendedor encerrado
+                    status: 403
+                    detalhe: O revendedor foi encerrado.
+                    codigo: revendedor_encerrado
+        "404":
+          description: Organização não encontrada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                organizacao_nao_encontrada:
+                  summary: Documento sem organização ativa
+                  value:
+                    tipo: https://notaflows.local/problemas/organizacao_nao_encontrada
+                    titulo: Organização não encontrada
+                    status: 404
+                    detalhe: A organização não existe.
+                    codigo: organizacao_nao_encontrada
+        "409":
+          description: Conflito de alvo, pedido aberto ou idempotência
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                organizacao_inativa:
+                  summary: Organização suspensa ou encerrada
+                  value:
+                    tipo: https://notaflows.local/problemas/organizacao_inativa
+                    titulo: Organização inativa
+                    status: 409
+                    detalhe: A organização está suspensa ou encerrada.
+                    codigo: organizacao_inativa
+                organizacao_em_varejo:
+                  summary: Organização sem vínculo ativo com representante
+                  value:
+                    tipo: https://notaflows.local/problemas/organizacao_em_varejo
+                    titulo: Organização sem representante
+                    status: 409
+                    detalhe: A organização não está vinculada a um representante.
+                    codigo: organizacao_em_varejo
+                organizacao_ja_vinculada:
+                  summary: Organização já vinculada ao próprio representante destino
+                  value:
+                    tipo: https://notaflows.local/problemas/organizacao_ja_vinculada
+                    titulo: Organização já vinculada
+                    status: 409
+                    detalhe: A organização já está vinculada a este representante.
+                    codigo: organizacao_ja_vinculada
+                transferencia_ja_solicitada:
+                  summary: Já existe solicitação aberta para o par organização/destino
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_ja_solicitada
+                    titulo: Transferência já solicitada
+                    status: 409
+                    detalhe: Já existe uma solicitação de transferência aberta para esta organização.
+                    codigo: transferencia_ja_solicitada
+                chave_idempotencia_reutilizada:
+                  summary: Mesma Idempotency-Key com corpo diferente
+                  value:
+                    tipo: https://notaflows.local/problemas/chave_idempotencia_reutilizada
+                    titulo: Chave de idempotência reutilizada
+                    status: 409
+                    detalhe: Esta chave já foi usada com outro conteúdo.
+                    codigo: chave_idempotencia_reutilizada
+        "422":
+          description: Falha de validação ou escopo não permitido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                validacao_falhou:
+                  summary: Corpo inválido (inclui `webhook_url`)
+                  value:
+                    tipo: https://notaflows.local/problemas/validacao_falhou
+                    titulo: Falha de validação
+                    status: 422
+                    detalhe: Os dados enviados são inválidos.
+                    codigo: validacao_falhou
+                    erros:
+                      documento:
+                        - O documento informado é inválido.
+                escopo_nao_permitido:
+                  summary: Escopo fora do máximo do representante ou da credencial
+                  value:
+                    tipo: https://notaflows.local/problemas/escopo_nao_permitido
+                    titulo: Escopo não permitido
+                    status: 422
+                    detalhe: Os escopos solicitados excedem o permitido ao revendedor.
+                    codigo: escopo_nao_permitido
+        "429":
+          description: Limite mensal de solicitações atingido (`Retry-After` em segundos)
+          headers:
+            Retry-After:
+              description: Segundos até 00:00:00 do dia 1 do mês seguinte no fuso de cobrança.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                limite_de_solicitacoes_atingido:
+                  summary: Limite mensal por representante
+                  value:
+                    tipo: https://notaflows.local/problemas/limite_de_solicitacoes_atingido
+                    titulo: Limite de solicitações atingido
+                    status: 429
+                    detalhe: O limite mensal de solicitações de transferência foi atingido. Tente novamente no próximo mês.
+                    codigo: limite_de_solicitacoes_atingido
+        "503":
+          description: Chave dedicada de criptografia de webhooks ausente (`webhook_url` informado)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                webhooks_chave_ausente:
+                  summary: WEBHOOKS_CHAVE_CRIPTOGRAFIA não configurada
+                  value:
+                    tipo: https://notaflows.local/problemas/webhooks_chave_ausente
+                    titulo: Chave de webhook ausente
+                    status: 503
+                    detalhe: A chave dedicada de criptografia dos webhooks não está configurada.
+                    codigo: webhooks_chave_ausente
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    get:
+      tags:
+        - Transferencias
+      summary: Lista solicitações do representante (destino ou origem)
+      description: >-
+        Ordenado por `id` decrescente, com cursor `apos_id` (inteiro, não
+        `uuid`). Sem `papel`, o padrão é `destino`: só pedidos em que o
+        representante autenticado é o destino (`R`; nunca expõe o
+        representante de origem nem o nome/uuid da organização). Com
+        `papel=origem`, devolve `RA` das solicitações em que o representante
+        é a origem, somente a partir do consentimento (a RLS oculta as
+        anteriores); expõe organização (uuid/nome/documento) e representante
+        destino. Antes de listar, expira solicitações vencidas e aplica o
+        gatilho de silêncio de A.
+      operationId: get_v1_transferencias
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: papel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - origem
+              - destino
+            default: destino
+          description: "`destino` (padrão) devolve `R`; `origem` devolve `RA` (a partir do consentimento). Valor inválido → 422 validacao_falhou."
+        - name: estado
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - solicitada
+              - consentida
+              - aprovada
+              - recusada
+              - expirada
+              - cancelada
+              - em_arbitragem
+              - concluida
+        - name: limite
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: apos_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Lista de solicitações do representante (destino em `R` ou origem em `RA`)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ListaDeTransferencias"
+                  - $ref: "#/components/schemas/ListaDeTransferenciasDeOrigem"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "422":
+          description: Filtros inválidos
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                validacao_falhou:
+                  summary: "`papel`, `estado`, `limite` ou `apos_id` inválidos"
+                  value:
+                    tipo: https://notaflows.local/problemas/validacao_falhou
+                    titulo: Falha de validação
+                    status: 422
+                    detalhe: Os dados enviados são inválidos.
+                    codigo: validacao_falhou
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/transferencias/{uuid}:
+    get:
+      tags:
+        - Transferencias
+      summary: Consulta uma solicitação pelo uuid
+      description: >-
+        Devolve `R` se o chamador é o destino (`documento` normalizado, sem
+        origem, nome/uuid da organização nem ids internos) ou `RA` se é a
+        origem (`organizacao{uuid,nome,documento}`, `representante_destino` e
+        prazo de decisão). Materializa a expiração vencida e o silêncio de A
+        antes de responder. Uuid inexistente, de terceiro ou de origem antes
+        do consentimento responde o mesmo `404 transferencia_nao_encontrada`.
+      operationId: get_v1_transferencias_uuid
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Solicitação do representante destino (`R`) ou da origem (`RA`)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      dados:
+                        $ref: "#/components/schemas/Transferencia"
+                  - type: object
+                    properties:
+                      dados:
+                        $ref: "#/components/schemas/TransferenciaDeOrigem"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: Transferência não encontrada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_nao_encontrada:
+                  summary: Uuid inexistente ou de outro representante
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_nao_encontrada
+                    titulo: Transferência não encontrada
+                    status: 404
+                    detalhe: A transferência não existe.
+                    codigo: transferencia_nao_encontrada
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+    delete:
+      tags:
+        - Transferencias
+      summary: Cancela uma solicitação `solicitada` ou `consentida`
+      description: >-
+        Somente o representante destino cancela, nos estados `solicitada` e
+        `consentida`. No cancelamento de uma `consentida` a trilha registra
+        `estado_anterior='consentida'`. Cancelar uma solicitação já
+        `cancelada` devolve `200` com o mesmo recurso sem novo evento;
+        `concluida`, `recusada`, `em_arbitragem`, `expirada` ou outro estado
+        responde `409 transferencia_estado_invalido`. Não exige
+        `Idempotency-Key`. Cancelamento não devolve cota do limite mensal.
+      operationId: delete_v1_transferencias_uuid
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Solicitação cancelada (ou já cancelada)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dados:
+                    $ref: "#/components/schemas/Transferencia"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: Transferência não encontrada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_nao_encontrada:
+                  summary: Uuid inexistente ou de outro representante
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_nao_encontrada
+                    titulo: Transferência não encontrada
+                    status: 404
+                    detalhe: A transferência não existe.
+                    codigo: transferencia_nao_encontrada
+        "409":
+          description: Estado da transferência não permite cancelamento
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_estado_invalido:
+                  summary: Pedido expirado ou em outro estado
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_estado_invalido
+                    titulo: Estado da transferência inválido
+                    status: 409
+                    detalhe: A transferência não pode ser cancelada neste estado.
+                    codigo: transferencia_estado_invalido
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/transferencias/{uuid}/aprovar:
+    post:
+      tags:
+        - Transferencias
+      summary: Aprova a transferência como representante de origem (A)
+      description: >-
+        Só o representante de origem (credencial M2M ou usuário do painel)
+        decide pedido `consentida` da própria carteira; pedido inexistente, de
+        outro representante ou anterior ao consentimento responde o mesmo `404
+        transferencia_nao_encontrada`. O corpo deve ser vazio (qualquer chave
+        → 422 validacao_falhou). A aprovação executa a transferência em uma
+        única transação: encerra vínculo, credenciais delegadas e assinatura
+        atacado de A (revogado_por='sistema'), cria o vínculo de B com os
+        escopos do pedido, garante a assinatura atacado de B (pro-rata pela
+        assinatura vigente), marca o pedido `concluida` e desativa **todos**
+        os webhooks da organização, expirando as entregas pendentes (o
+        titular pode reativar manualmente após revisar a URL). Ledger,
+        documentos e faturas fechadas permanecem intactos. Repetir sobre
+        `concluida` devolve 200 idempotente sem novos efeitos; outros estados
+        ou pré-condições respondem 409. O prazo de decisão de A é de 7 dias
+        (configurável por TRANSFERENCIAS_JANELA_DECISAO_DIAS, 1–30); após o
+        prazo o pedido vai a `em_arbitragem` por silêncio e A não decide.
+      operationId: post_v1_transferencias_uuid_aprovar
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Pedido aprovado e executado (`concluida`) ou já concluído (idempotente)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dados:
+                    $ref: "#/components/schemas/TransferenciaDeOrigem"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão (inclui `revendedor_indisponivel`, `escopo_insuficiente` e `sem_vinculo_de_revendedor`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: Transferência não encontrada para este representante de origem
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_nao_encontrada:
+                  summary: Inexistente, de outro representante ou antes do consentimento
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_nao_encontrada
+                    titulo: Transferência não encontrada
+                    status: 404
+                    detalhe: A transferência não existe.
+                    codigo: transferencia_nao_encontrada
+        "409":
+          description: Estado inválido, pré-condição da execução ou prazo vencido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_estado_invalido:
+                  summary: Estado não permite a decisão ou prazo venceu
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_estado_invalido
+                    titulo: Estado da transferência inválido
+                    status: 409
+                    detalhe: O prazo de decisão venceu; o pedido foi encaminhado ao suporte.
+                    codigo: transferencia_estado_invalido
+                transferencia_nao_executavel:
+                  summary: Pré-condição da execução falhou (nada é gravado)
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_nao_executavel
+                    titulo: Transferência não executável
+                    status: 409
+                    detalhe: A transferência não pode ser concluída nesta configuração.
+                    codigo: transferencia_nao_executavel
+                transferencia_no_dia_da_criacao_com_consumo:
+                  summary: Assinatura criada hoje com consumo
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_no_dia_da_criacao_com_consumo
+                    titulo: Transferência no dia da criação com consumo
+                    status: 409
+                    detalhe: A assinatura foi criada hoje e já possui consumo; repita a transferência no dia seguinte.
+                    codigo: transferencia_no_dia_da_criacao_com_consumo
+        "422":
+          description: Corpo não vazio
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                validacao_falhou:
+                  summary: Aprovação não aceita corpo
+                  value:
+                    tipo: https://notaflows.local/problemas/validacao_falhou
+                    titulo: Falha de validação
+                    status: 422
+                    detalhe: Os dados enviados são inválidos.
+                    codigo: validacao_falhou
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+  /v1/transferencias/{uuid}/recusar:
+    post:
+      tags:
+        - Transferencias
+      summary: Recusa a transferência como representante de origem (A)
+      description: >-
+        Só o representante de origem (A) recusa pedido `consentida` da própria
+        carteira, com motivo mapeado: `pendencias_contratuais`,
+        `contrato_em_vigor`, `solicitacao_indevida` ou `outro`
+        (`organizacao_desconhece` é exclusivo da organização → 422
+        motivo_de_recusa_invalido). `observacao` opcional (até 500
+        caracteres) é visível apenas ao suporte e nunca é devolvida, logada
+        ou enviada por webhook/e-mail. A recusa grava `recusa_por='representante'`,
+        alimenta o contador do par (recusas de A em 90 dias, exposto em
+        `recusas_do_par_90d` no evento) e não executa. Na 3ª recusa de A do
+        par em 90 dias, a própria recusa grava `estado='em_arbitragem'` e
+        `arbitragem_motivo='terceira_recusa_do_par'` (a resposta `200` traz
+        `estado='em_arbitragem'` — mudança aditiva); a linha não é terminal
+        (`encerrada_em` nulo) e o webhook a B só sai na decisão do suporte.
+        Repetir com o mesmo motivo sobre `recusada` ou `em_arbitragem` por A
+        devolve 200 idempotente sem novos efeitos; outro motivo ou estado
+        responde 409. Prazo vencido leva a `em_arbitragem` por silêncio e
+        responde 409.
+      operationId: post_v1_transferencias_uuid_recusar
+      security:
+        - oauth2:
+            - organizacoes:provisionar
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecusaDeTransferenciaDoRepresentante"
+            example:
+              motivo: pendencias_contratuais
+              observacao: "Há faturas em aberto."
+      responses:
+        "200":
+          description: Pedido recusado (`recusada`) ou 3ª recusa encaminhada a `em_arbitragem`, ou repetição idempotente da mesma recusa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dados:
+                    $ref: "#/components/schemas/TransferenciaDeOrigem"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "403":
+          description: Sem permissão (inclui `revendedor_indisponivel`, `escopo_insuficiente` e `sem_vinculo_de_revendedor`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "404":
+          description: Transferência não encontrada para este representante de origem
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_nao_encontrada:
+                  summary: Inexistente, de outro representante ou antes do consentimento
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_nao_encontrada
+                    titulo: Transferência não encontrada
+                    status: 404
+                    detalhe: A transferência não existe.
+                    codigo: transferencia_nao_encontrada
+        "409":
+          description: Estado inválido ou prazo vencido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                transferencia_estado_invalido:
+                  summary: Estado não permite a decisão ou prazo venceu
+                  value:
+                    tipo: https://notaflows.local/problemas/transferencia_estado_invalido
+                    titulo: Estado da transferência inválido
+                    status: 409
+                    detalhe: A transferência não pode ser decidida neste estado.
+                    codigo: transferencia_estado_invalido
+        "422":
+          description: Corpo inválido ou motivo exclusivo da organização
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                validacao_falhou:
+                  summary: Motivo ausente, fora do enum, observação > 500 ou chave extra
+                  value:
+                    tipo: https://notaflows.local/problemas/validacao_falhou
+                    titulo: Falha de validação
+                    status: 422
+                    detalhe: Os dados enviados são inválidos.
+                    codigo: validacao_falhou
+                motivo_de_recusa_invalido:
+                  summary: Motivo exclusivo da organização
+                  value:
+                    tipo: https://notaflows.local/problemas/motivo_de_recusa_invalido
+                    titulo: Motivo de recusa inválido
+                    status: 422
+                    detalhe: Este motivo de recusa não é permitido para o representante.
+                    codigo: motivo_de_recusa_invalido
+        "429":
+          description: Limite de requisições
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+        "500":
+          description: Erro interno
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
   /v1/organizacoes:
     post:
       tags:
         - Organizacoes
       summary: Provisiona uma organização (credencial ou usuário de revendedor)
-      description: Aceita credencial M2M de revendedor ou usuário do painel vinculado. A chave de idempotência é ancorada no principal (usuário ou credencial), não no cliente OAuth compartilhado do SPA.
+      description: >-
+        Aceita credencial M2M de revendedor ou usuário do painel vinculado. A
+        chave de idempotência é ancorada no principal (usuário ou credencial),
+        não no cliente OAuth compartilhado do SPA. O campo `escopos` define os
+        escopos do vínculo com a organização (imutáveis depois de criado);
+        inclua `organizacoes:provisionar` para poder criar e revogar credenciais
+        delegadas nesta organização. No canal atacado, `usuario_inicial.email`
+        deve ter domínio diferente do domínio de
+        `revendedores.email_faturamento` (comparação exata, case-insensitive);
+        violação responde `422 email_dominio_do_representante`. Depois desse
+        422, corrigir o e-mail exige uma nova `Idempotency-Key` (a mesma chave
+        com corpo diferente responde `409 chave_idempotencia_reutilizada`;
+        repetir a mesma chave e o mesmo corpo reexecuta a validação e volta a
+        responder 422).
       operationId: post_v1_organizacoes
       security:
         - oauth2:
@@ -483,12 +1305,52 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problema"
-        "422":
-          description: Falha de validação ou regra de negócio
+        "409":
+          description: Conflito de documento, usuário ou limite de organizações
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problema"
+              examples:
+                organizacao_documento_duplicado:
+                  summary: Já existe organização ativa com o documento (dica de transferência no atacado)
+                  value:
+                    tipo: https://notaflows.local/problemas/organizacao_documento_duplicado
+                    titulo: Documento de organização duplicado
+                    status: 409
+                    detalhe: Já existe uma organização ativa com este documento. Se ela é atendida por outro representante, solicite a transferência em POST /api/v1/transferencias.
+                    codigo: organizacao_documento_duplicado
+                usuario_ja_existe:
+                  summary: E-mail do usuário inicial já cadastrado
+                  value:
+                    tipo: https://notaflows.local/problemas/usuario_ja_existe
+                    titulo: Usuário já existe
+                    status: 409
+                    detalhe: Já existe um usuário com este e-mail.
+                    codigo: usuario_ja_existe
+                limite_de_organizacoes_atingido:
+                  summary: Limite de organizações ativas do representante
+                  value:
+                    tipo: https://notaflows.local/problemas/limite_de_organizacoes_atingido
+                    titulo: Limite de organizações atingido
+                    status: 409
+                    detalhe: O revendedor atingiu o limite de organizações ativas.
+                    codigo: limite_de_organizacoes_atingido
+        "422":
+          description: Falha de validação ou regra de negócio (inclui `email_dominio_do_representante`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problema"
+              examples:
+                email_dominio_do_representante:
+                  summary: E-mail do usuário inicial no domínio do representante
+                  value:
+                    tipo: https://notaflows.local/problemas/email_dominio_do_representante
+                    titulo: E-mail no domínio do representante
+                    status: 422
+                    detalhe: O e-mail do usuário inicial não pode usar o domínio do representante.
+                    codigo: email_dominio_do_representante
         "429":
           description: Limite de requisições
           content:
@@ -559,7 +1421,7 @@ paths:
       tags:
         - Organizacoes
       summary: Lista credenciais delegadas da organização
-      description: "Lista metadados das credenciais delegadas emitidas por este revendedor na organização vinculada (inclui revogadas): `client_id`, `nome`, `escopos`, datas, `dias_sem_rotacao`, `rotacao_vencida` e `politica_ativa`. Nunca expõe segredo nem faixas de IP. Organização sem vínculo responde `404 organizacao_nao_autorizada`."
+      description: "Lista metadados das credenciais delegadas emitidas por este revendedor na organização vinculada (inclui revogadas): `client_id`, `nome`, `escopos`, datas, `dias_sem_rotacao`, `rotacao_vencida` e `politica_ativa`. Nunca expõe segredo nem faixas de IP. Organização sem vínculo responde `404 organizacao_nao_autorizada`; vínculo sem o escopo `organizacoes:provisionar` responde `403 vinculo_sem_escopo`."
       operationId: get_v1_organizacoes_uuid_credenciais
       security:
         - oauth2:
@@ -605,7 +1467,7 @@ paths:
       tags:
         - Organizacoes
       summary: Cria credencial delegada (credencial ou usuário de revendedor)
-      description: "Emite a credencial delegada da organização, que configura (emitente → certificado → clientes/produtos → webhook) e opera a organização. O segredo aparece uma única vez; o replay devolve 200 com `segredo_disponivel=false`. A chave de idempotência é ancorada no principal. Roteiro M2M: provisionar (`POST /v1/organizacoes`) → credencial delegada (`POST /v1/organizacoes/{uuid}/credenciais`) → emitente → certificado → cliente/produto → webhook → emissão. Escopos concedíveis: os cinco de operação da organização mais `organizacoes:gerir` e `webhooks:gerir`, limitados ao vínculo e aos escopos máximos do revendedor."
+      description: "Emite a credencial delegada da organização, que configura (emitente → certificado → clientes/produtos → webhook) e opera a organização. O segredo aparece uma única vez; o replay devolve 200 com `segredo_disponivel=false`. A chave de idempotência é ancorada no principal. Roteiro M2M: provisionar (`POST /v1/organizacoes`) → credencial delegada (`POST /v1/organizacoes/{uuid}/credenciais`) → emitente → certificado → cliente/produto → webhook → emissão. Escopos concedíveis: os cinco de operação da organização mais `organizacoes:gerir` e `webhooks:gerir`, limitados ao vínculo e aos escopos máximos do revendedor. Pré-condição: o vínculo da organização deve incluir o escopo `organizacoes:provisionar` (campo `escopos` do provisionamento; imutável depois de criado); sem ele, `403 vinculo_sem_escopo`."
       operationId: post_v1_organizacoes_uuid_credenciais
       security:
         - oauth2:
@@ -675,7 +1537,7 @@ paths:
       tags:
         - Organizacoes
       summary: Rotaciona o segredo da credencial delegada pelo representante
-      description: "Rotaciona o segredo de uma credencial emitida por este representante, mantendo-a delegada (preserva `emitida_por_revendedor_id`, cap, política e escopos) e revogando imediatamente os tokens vigentes. `Idempotency-Key` obrigatória; a execução original devolve `200` com `client_secret` e `Cache-Control: no-store`; o replay devolve `200` com `segredo_disponivel: false` e `Idempotent-Replay: true`, sem rotacionar de novo nem reexibir o segredo. Credencial revogada responde `409 credencial_revogada`; inexistente, de outra organização, de outro representante ou não delegada responde `404 credencial_nao_encontrada`."
+      description: "Rotaciona o segredo de uma credencial emitida por este representante, mantendo-a delegada (preserva `emitida_por_revendedor_id`, cap, política e escopos) e revogando imediatamente os tokens vigentes. `Idempotency-Key` obrigatória; a execução original devolve `200` com `client_secret` e `Cache-Control: no-store`; o replay devolve `200` com `segredo_disponivel: false` e `Idempotent-Replay: true`, sem rotacionar de novo nem reexibir o segredo. Credencial revogada responde `409 credencial_revogada`; inexistente, de outra organização, de outro representante ou não delegada responde `404 credencial_nao_encontrada`. Vínculo sem o escopo `organizacoes:provisionar` responde `403 vinculo_sem_escopo`."
       operationId: post_v1_organizacoes_uuid_credenciais_clientId_rotacao
       security:
         - oauth2:
@@ -1171,10 +2033,10 @@ components:
             notas:emitir: Emite notas fiscais e gerencia eventos (cancelamento, inutilização e carta de correção).
             notas:consultar: Consulta notas, clientes e produtos; baixa XML e PDF.
             certificados:gerir: Gerencia os certificados digitais (A1) da organização.
-            credenciais:gerir: Cria, lista, rotaciona e revoga credenciais de API da organização.
+            credenciais:gerir: Gerencia as credenciais de autosserviço da organização (rotas /v1/credenciais); restrito a usuário (papel). As credenciais delegadas do canal revendedor usam organizacoes:provisionar.
             membros:gerir: Gerencia os membros da organização e seus papéis.
             organizacoes:gerir: Gerencia emitentes fiscais e o vínculo com revendedores.
-            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes.
+            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes e as credenciais delegadas (criar, listar, rotacionar e revogar).
             cobranca:consultar: Consulta faturas, consumo e dados de cobrança da organização.
             cobranca:gerir: Gerencia a cobrança e os pagamentos da organização.
             cobranca:atacado: Gera faturas de atacado para as organizações.
@@ -1189,10 +2051,10 @@ components:
             notas:emitir: Emite notas fiscais e gerencia eventos (cancelamento, inutilização e carta de correção).
             notas:consultar: Consulta notas, clientes e produtos; baixa XML e PDF.
             certificados:gerir: Gerencia os certificados digitais (A1) da organização.
-            credenciais:gerir: Cria, lista, rotaciona e revoga credenciais de API da organização.
+            credenciais:gerir: Gerencia as credenciais de autosserviço da organização (rotas /v1/credenciais); restrito a usuário (papel). As credenciais delegadas do canal revendedor usam organizacoes:provisionar.
             membros:gerir: Gerencia os membros da organização e seus papéis.
             organizacoes:gerir: Gerencia emitentes fiscais e o vínculo com revendedores.
-            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes.
+            organizacoes:provisionar: Provisiona organizações e gerencia os vínculos de clientes e as credenciais delegadas (criar, listar, rotacionar e revogar).
             cobranca:consultar: Consulta faturas, consumo e dados de cobrança da organização.
             cobranca:gerir: Gerencia a cobrança e os pagamentos da organização.
             cobranca:atacado: Gera faturas de atacado para as organizações.
@@ -1265,6 +2127,237 @@ components:
       properties:
         dados:
           $ref: "#/components/schemas/Organizacao"
+    SolicitacaoDeTransferencia:
+      type: object
+      additionalProperties: false
+      required:
+        - documento
+        - escopos
+      properties:
+        documento:
+          type: string
+          description: CPF ou CNPJ (normalizado por `Documento::normalizar`/`Documento::valido` antes da busca).
+        escopos:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - organizacoes:provisionar
+              - notas:emitir
+              - notas:consultar
+              - certificados:gerir
+              - cobranca:atacado
+              - organizacoes:gerir
+              - webhooks:gerir
+          description: Escopos do vínculo solicitado; devem caber nos escopos máximos do representante e, para credencial, nos escopos dela.
+        webhook_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+          description: >-
+            Opcional. Exige `https`, host presente, sem userinfo (`user:senha@`),
+            sem fragmento e sem IP literal ou `localhost`; persistido e
+            devolvido em `R`. Quando presente, gera segredo HMAC por pedido
+            devolvido uma única vez em `segredo_assinatura` no 202 inicial (o
+            replay devolve `segredo_disponivel: false`), é conferido contra a
+            allowlist global `TRANSFERENCIAS_WEBHOOK_DOMINIOS_PERMITIDOS` e
+            entrega `transferencia.concluida`/`transferencia.recusada`
+            assinados (retry [60,300,1500,7200,21600] s, 6 tentativas, https
+            obrigatório e destino público).
+    Transferencia:
+      type: object
+      required:
+        - uuid
+        - estado
+        - documento
+        - escopos
+        - webhook_url
+        - motivo_recusa
+        - expira_em
+        - criada_em
+        - encerrada_em
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        estado:
+          type: string
+          enum:
+            - solicitada
+            - consentida
+            - aprovada
+            - recusada
+            - expirada
+            - cancelada
+            - em_arbitragem
+            - concluida
+          description: >-
+            Estados observados nesta versão: `solicitada`, `consentida`,
+            `recusada` e `em_arbitragem` (exemplos: `consentida`, `recusada`,
+            `em_arbitragem`).
+          example: em_arbitragem
+        documento:
+          type: string
+        escopos:
+          type: array
+          items:
+            type: string
+        webhook_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+        motivo_recusa:
+          type: string
+          nullable: true
+          enum:
+            - pendencias_contratuais
+            - contrato_em_vigor
+            - solicitacao_indevida
+            - outro
+            - null
+          description: Código do motivo quando `recusa_por` é `representante` ou `suporte`, exceto `organizacao_desconhece` (que B não vê); `null` para recusa da organização e demais estados (inclusive `em_arbitragem`).
+        expira_em:
+          type: string
+          format: date-time
+        criada_em:
+          type: string
+          format: date-time
+        encerrada_em:
+          type: string
+          format: date-time
+          nullable: true
+    ListaDeTransferencias:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transferencia"
+        proximo_apos_id:
+          type: integer
+          nullable: true
+    TransferenciaDeOrigem:
+      type: object
+      description: Representação `RA` exposta ao representante de origem (A) somente a partir do consentimento.
+      required:
+        - uuid
+        - estado
+        - organizacao
+        - representante_destino
+        - escopos
+        - criada_em
+        - consentida_em
+        - decisao_expira_em
+        - decidida_em
+        - encerrada_em
+        - recusa_motivo
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        estado:
+          type: string
+          enum:
+            - solicitada
+            - consentida
+            - aprovada
+            - recusada
+            - expirada
+            - cancelada
+            - em_arbitragem
+            - concluida
+        organizacao:
+          type: object
+          required:
+            - uuid
+            - nome
+            - documento
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            nome:
+              type: string
+            documento:
+              type: string
+        representante_destino:
+          type: object
+          required:
+            - uuid
+            - nome
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            nome:
+              type: string
+        escopos:
+          type: array
+          items:
+            type: string
+        criada_em:
+          type: string
+          format: date-time
+          nullable: true
+        consentida_em:
+          type: string
+          format: date-time
+          nullable: true
+        decisao_expira_em:
+          type: string
+          format: date-time
+          nullable: true
+        decidida_em:
+          type: string
+          format: date-time
+          nullable: true
+        encerrada_em:
+          type: string
+          format: date-time
+          nullable: true
+        recusa_motivo:
+          type: string
+          nullable: true
+          description: Código da recusa de A somente quando `estado='recusada'` e `recusa_por='representante'`; `null` nos demais estados (inclusive `em_arbitragem`).
+          enum:
+            - pendencias_contratuais
+            - contrato_em_vigor
+            - solicitacao_indevida
+            - outro
+            - null
+    ListaDeTransferenciasDeOrigem:
+      type: object
+      properties:
+        dados:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferenciaDeOrigem"
+        proximo_apos_id:
+          type: integer
+          nullable: true
+    RecusaDeTransferenciaDoRepresentante:
+      type: object
+      additionalProperties: false
+      required:
+        - motivo
+      properties:
+        motivo:
+          type: string
+          enum:
+            - pendencias_contratuais
+            - contrato_em_vigor
+            - solicitacao_indevida
+            - outro
+          description: Motivos de A; `organizacao_desconhece` é exclusivo da organização e responde 422 motivo_de_recusa_invalido.
+        observacao:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Texto livre visível apenas ao suporte; nunca devolvido, logado ou enviado por webhook/e-mail.
     ListaDeFaturas:
       type: object
       properties:
@@ -1608,6 +2701,21 @@ components:
         usuario_inicial:
           type: object
           additionalProperties: true
+          properties:
+            nome:
+              type: string
+            email:
+              type: string
+              format: email
+              description: >-
+                No canal atacado, o domínio do e-mail (texto após o último `@`,
+                `trim` e minúsculas) deve ser diferente do domínio de
+                `revendedores.email_faturamento` do representante — comparação
+                exata e case-insensitive (subdomínios são aceitos). Violação
+                responde `422 email_dominio_do_representante`; o canal varejo é
+                isento. O representante sempre tem `email_faturamento`
+                obrigatório (D2) e a correção do e-mail após o 422 exige nova
+                `Idempotency-Key` (D12).
         escopos:
           type: array
           description: Escopos do vínculo concedidos à organização, incluindo `organizacoes:gerir` e `webhooks:gerir` quando concedidos pelo revendedor.

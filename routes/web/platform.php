@@ -72,6 +72,8 @@ Route::prefix($platformPath)->name('platform.')->group(function () {
                     ->name('corporations.venues.notaflows.rotacionar');
                 Route::post('/corporations/{corporation}/venues/{venue}/notaflows/encerrar', [VenueNotaFlowsController::class, 'encerrar'])
                     ->name('corporations.venues.notaflows.encerrar');
+                Route::post('/corporations/{corporation}/venues/{venue}/notaflows/transferencia/verificar', [VenueNotaFlowsController::class, 'verificarTransferencia'])
+                    ->name('corporations.venues.notaflows.transferencia.verificar');
                 Route::post('/notaflows/reconciliar', [VenueNotaFlowsController::class, 'reconciliar'])
                     ->name('notaflows.reconciliar');
             });

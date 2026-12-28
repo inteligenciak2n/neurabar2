@@ -1,36 +1,38 @@
 # Contratos NotaFlows pinados
 
-Versão pinada: **2.0.0** (`contract_version` em `config/notaflows.php`).
+Contratos pinados: **v1.yaml 2.0.0** (integrador) e **v1-revendedor.yaml 2.1.0** (representante); `contract_version` em `config/notaflows.php` permanece **2.0.0** (User-Agent; decisão fase-9).
 
-Arquivos obtidos de `https://api.nota-flows.com/docs/openapi/` em 2026-12-21:
+Arquivos obtidos de `https://api.nota-flows.com/docs/openapi/` em 2026-12-28:
 
-| Arquivo | Origem | SHA-256 |
+| Arquivo | Versão | SHA-256 |
 |---|---|---|
-| `v1.yaml` | https://api.nota-flows.com/docs/openapi/v1.yaml | `0c378b2ab173efa23d05c973aefb05a739cf4f5a0a95aa946f303c42736f274e` |
-| `v1-revendedor.yaml` | https://api.nota-flows.com/docs/openapi/v1-revendedor.yaml | `f9fa9072a04b9a5e4d79029f09b8aeef07afad05a8ef87e8ee9f511629769a64` |
+| `v1.yaml` (https://api.nota-flows.com/docs/openapi/v1.yaml) | 2.0.0 | `0c378b2ab173efa23d05c973aefb05a739cf4f5a0a95aa946f303c42736f274e` |
+| `v1-revendedor.yaml` (https://api.nota-flows.com/docs/openapi/v1-revendedor.yaml) | 2.1.0 | `6fab16b9fe4b41946bc0e6e7139a27ec12d672332c541a799c12f5d47ff7672c` |
 
 `v1-admin.yaml` não é consumido pelo Neurabar e não é pinado.
 
 ## Principais OAuth2 (client_credentials)
-
-- **revendedor** — credencial da config (`NOTA_FLOWS_CLIENT_ID_REVENDEDOR` / `NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR`); provisiona e reconcilia organizações.
-- **delegado** — credencial delegada de um venue, fornecida por chamada (`NotaFlowsPrincipal::delegado()`); a fase-2 a persiste criptografada e a decripta para uso.
+- **revendedor** — credencial da config (`NOTA_FLOWS_CLIENT_ID_REVENDEDOR` / `NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR`); provisiona, transfere e reconcilia organizações.
+- **delegado** — credencial delegada de um venue (`NotaFlowsPrincipal::delegado()`); a fase-2 a persiste criptografada e a decripta para uso.
 
 ## Rotas da fase-2 (provisionamento)
-
 - `POST /v1/organizacoes` (Idempotency-Key obrigatória)
 - `POST /v1/organizacoes/{uuid}/credenciais` (Idempotency-Key obrigatória)
 - `GET /v1/organizacoes/{uuid}/credenciais`
 - `POST /v1/organizacoes/{uuid}/credenciais/{clientId}/rotacao` (Idempotency-Key obrigatória)
 - `DELETE /v1/organizacoes/{uuid}/vinculo`
-- `GET /v1/revendedor/organizacoes` (paginação `proximo_apos_id`/`apos_id`, a confirmar no smoke)
+- `GET /v1/revendedor/organizacoes` (paginação `proximo_apos_id`/`apos_id`)
 
-Premissa (D-5): a resposta de `POST .../credenciais` é `RespostaGenerica` (`{dados: object}`); `client_id`, `client_secret` e `segredo_disponivel` são aceitos em `dados.*` ou na raiz; os nomes reais dos campos serão confirmados no smoke de homologação.
+Premissa (D-5): resposta de `POST .../credenciais` é `RespostaGenerica` (`{dados: object}`); `client_id`, `client_secret` e `segredo_disponivel` aceitos em `dados.*` ou raiz; confirmar no smoke.
+
+## Rotas da fase-9 (transferência)
+- `POST /v1/transferencias` (Idempotency-Key obrigatória; corpo `{documento, escopos}`; **sem** `webhook_url` — RD17/D6; `segredo_assinatura` ignorado)
+- `GET /v1/transferencias/{uuid}` (`estado`, `motivo_recusa`, `expira_em`, `criada_em`, `encerrada_em`)
+- `GET /v1/transferencias` (filtros `estado`/`apos_id`; `proximo_apos_id`)
+- `Transferencia` usada: `uuid`, `estado` (solicitada/consentida/aprovada/recusada/expirada/cancelada/em_arbitragem/concluida), `documento`, `escopos`, `motivo_recusa`, `expira_em`, `criada_em`, `encerrada_em`; sem `organizacao_uuid`.
+- `OrganizacaoDoRevendedor` usada: `uuid`, `documento` (nullable), `estado` (`ativa` para casar a org transferida).
 
 ## Como atualizar o contrato
-
-1. Ler o changelog em `https://api.nota-flows.com/docs/changelog` e baixar os dois YAML de `https://api.nota-flows.com/docs/openapi/`.
-2. Conferir `info.version` dos dois specs e comparar com a versão pinada.
-3. Atualizar `v1.yaml`, `v1-revendedor.yaml`, gerar `SHA256SUMS` (`sha256sum v1.yaml v1-revendedor.yaml > SHA256SUMS`), atualizar `contract_version` em `config/notaflows.php` e este README.
-4. Rodar `vendor/bin/sail artisan test --compact --filter=NotaFlowsContratoPinadoTest`.
-5. Revisar `NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA`, `NotaFlowsProblema` e `NotaFlowsClient` contra as mudanças do spec.
+1. Ler changelog e baixar os YAML de `/docs/openapi/`; conferir `info.version` de cada spec (integrador e representante podem divergir).
+2. Atualizar `v1.yaml`, `v1-revendedor.yaml`, `SHA256SUMS` e este README (não editar YAML à mão); rodar `NotaFlowsContratoPinadoTest`.
+3. Revisar `NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA`, `NotaFlowsProblema` e `NotaFlowsClient`.

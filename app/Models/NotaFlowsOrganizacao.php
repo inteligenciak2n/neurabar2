@@ -29,6 +29,7 @@ class NotaFlowsOrganizacao extends Model
         'escopos',
         'corpo_provisionamento',
         'tentativa_credencial',
+        'tentativa_organizacao',
         'credencial_rotacionada_em',
         'rotacao_chave',
         'ultimo_erro_codigo',
@@ -53,6 +54,7 @@ class NotaFlowsOrganizacao extends Model
             'provisionado_em' => 'datetime',
             'encerrado_em' => 'datetime',
             'tentativa_credencial' => 'integer',
+            'tentativa_organizacao' => 'integer',
         ];
     }
 

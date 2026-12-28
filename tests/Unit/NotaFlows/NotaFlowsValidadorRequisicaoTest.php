@@ -121,4 +121,46 @@ class NotaFlowsValidadorRequisicaoTest extends TestCase
             $this->assertSame('chave-valida-123', $requisicao['chaveIdempotencia']);
         }
     }
+
+    public function test_transferencias_exige_chave(): void
+    {
+        $principal = NotaFlowsPrincipal::revendedor();
+        $fake = $this->app->make(NotaFlowsContract::class);
+        $this->assertInstanceOf(FakeNotaFlowsClient::class, $fake);
+
+        try {
+            NotaFlowsValidadorRequisicao::validar('POST', '/v1/transferencias', ['x' => 1], null);
+            $this->fail('Validador aceitou POST /v1/transferencias sem chave.');
+        } catch (NotaFlowsRequisicaoInvalidaException $e) {
+            $this->assertSame('chave_idempotencia_ausente', $e->codigo());
+        }
+
+        try {
+            $fake->enviar($principal, 'POST', '/v1/transferencias', ['x' => 1]);
+            $this->fail('Fake aceitou POST /v1/transferencias sem chave.');
+        } catch (NotaFlowsRequisicaoInvalidaException $e) {
+            $this->assertSame('chave_idempotencia_ausente', $e->codigo());
+        }
+
+        $this->assertSame([], $fake->requisicoes());
+
+        $uuid = '11111111-1111-4111-8111-111111111111';
+        $caminhoGet = '/v1/transferencias/'.$uuid;
+        $fake->responder('GET', $caminhoGet, new NotaFlowsResposta(200, ['dados' => ['uuid' => $uuid, 'estado' => 'solicitada']]));
+        $respostaGet = $fake->enviar($principal, 'GET', $caminhoGet);
+        $this->assertSame(200, $respostaGet->status());
+
+        $fake->responder('POST', '/v1/transferencias', new NotaFlowsResposta(202, ['dados' => ['uuid' => $uuid, 'estado' => 'solicitada']]));
+        $respostaPost = $fake->enviar($principal, 'POST', '/v1/transferencias', ['x' => 1], 'chave-valida-123');
+        $this->assertSame(202, $respostaPost->status());
+
+        $recebidas = $fake->requisicoes();
+        $this->assertCount(2, $recebidas);
+        $this->assertSame($caminhoGet, $recebidas[0]['caminho']);
+        $this->assertNull($recebidas[0]['chaveIdempotencia']);
+        $this->assertSame('/v1/transferencias', $recebidas[1]['caminho']);
+        $this->assertSame('chave-valida-123', $recebidas[1]['chaveIdempotencia']);
+
+        Http::assertNothingSent();
+    }
 }
