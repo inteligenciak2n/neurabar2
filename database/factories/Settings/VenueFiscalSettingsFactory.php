@@ -57,4 +57,16 @@ class VenueFiscalSettingsFactory extends Factory
             'emitente_cadastrado_em' => null,
         ]);
     }
+
+    public function comPadroesDoCatalogo(?string $ncm = '21069090'): static
+    {
+        return $this->state(fn (): array => [
+            'ncm_padrao' => $ncm,
+            'cfop_padrao' => '5102',
+            'unidade_padrao' => 'UN',
+            'origem_padrao' => 0,
+            'csosn_padrao' => '102',
+            'perfil_tributario_padrao' => 'padrao',
+        ]);
+    }
 }
