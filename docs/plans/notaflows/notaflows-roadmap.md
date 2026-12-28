@@ -1,11 +1,11 @@
 # Integração Neurabar ↔ NotaFlows — Roadmap
 
 > Roadmap macro gerado por `jupiter-cria-plano`. Detalhamento de cada fase: `mercurio-detalha-plano`.
-> Data: 2026-12-17 · **revisado 2026-12-21** (docs públicas revalidadas). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/openapi/v1-revendedor.yaml`.
+> Data: 2026-12-17 · revisado 2026-12-21 · **revisado 2026-12-28** (transferência de representante via M2M + correções de contrato). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/guias/transferencia`, `/docs/guias/conceitos`, `/docs/openapi/v1-revendedor.yaml`.
 
 ## 1. Objetivo, visão e resultado esperado
 
-Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para seus pedidos de salão e delivery, usando a NotaFlows como provedora fiscal (armazenamento, autorização SEFAZ, certificados), com o Neurabar atuando como **revendedor multi-tenant**: provisiona uma organização NotaFlows por venue, **configura-a ponta a ponta via API** (emitente, certificado A1, série/CSC, webhook) e monitora o ciclo de vida de cada nota.
+Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para seus pedidos de salão e delivery, usando a NotaFlows como provedora fiscal (armazenamento, autorização SEFAZ, certificados), com o Neurabar atuando como **revendedor multi-tenant**: provisiona uma organização NotaFlows por venue, **configura-a ponta a ponta via API** (emitente, certificado A1, série/CSC, webhook) e monitora o ciclo de vida de cada nota — **adotando, via transferência M2M, organizações que já existem na NotaFlows** (cliente atendido por outro representante).
 
 **Resultado esperado:** ao fechar uma comanda (ou por ação manual, conforme configuração do venue), a NFC-e é emitida automaticamente e o operador acompanha autorização, rejeição e cancelamento dentro do Neurabar — com status em tempo real via webhook — e baixa XML/PDF.
 
@@ -24,11 +24,11 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 
 ## 3. Escopo do MLP e fora de escopo
 
-**MLP (fases 1–7):** conectividade OAuth2, provisionamento ponta a ponta de organizações por venue (org + credencial delegada + emitente + certificado A1 + série/CSC + webhook via API), catálogo fiscal, emissão de NFC-e com gatilhos por canal, sincronização de status por webhook com download de XML/PDF, cancelamento de NFC-e. Ambiente alvo: **homologação**.
+**MLP (fases 1–7 + fase-9):** conectividade OAuth2, provisionamento ponta a ponta de organizações por venue (org + credencial delegada + emitente + certificado A1 + série/CSC + webhook via API), **transferência de organização já existente (cliente atendido por outro representante — fase-9)**, catálogo fiscal, emissão de NFC-e com gatilhos por canal, sincronização de status por webhook com download de XML/PDF, cancelamento de NFC-e. Ambiente alvo: **homologação**.
 
-**Fora do MLP (fases futuras):** NFe modelo 55 B2B (`fase-8` futura), carta de correção e inutilização, contingência offline/svc (contrato 1.8.0 já documentado — entra junto com produção), cobrança atacado/repasse (`fase-8`), produção fiscal (depende de habilitação da NotaFlows + certificado testado por venue).
+**Fora do MLP (fases futuras):** NFe modelo 55 B2B, carta de correção e inutilização, contingência offline/svc (contrato 1.8.0 já documentado — entra junto com produção), cobrança atacado/repasse (`fase-8`), produção fiscal (depende de habilitação da NotaFlows + certificado testado por venue).
 
-**Não será feito:** emissão NFS-e municipal; cadastros `/clientes` e `/produtos` da NotaFlows (emissão envia itens e destinatário inline — RD15); gestão avançada de certificados no Neurabar (renovação/emissão do A1 — Neurabar apenas envia o PFX e sinaliza vencimento via webhook `certificado.vencendo`).
+**Não será feito:** emissão NFS-e municipal; cadastros `/clientes` e `/produtos` da NotaFlows (emissão envia itens e destinatário inline — RD15); gestão avançada de certificados no Neurabar (renovação/emissão do A1 — Neurabar apenas envia o PFX e sinaliza vencimento via webhook `certificado.vencendo`); **conversão varejo→atacado** (manual pela NotaFlows — RD19; o Neurabar apenas sinaliza e aguarda).
 
 ## 4. Estado atual e evidências
 
@@ -53,11 +53,16 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | Contingência (1.8.0): NFCe `offline` nasce `em_contingencia` (não-terminal) e **recusa cancelamento** até autorizar (`409 nota_nao_cancelavel`) | `/docs/guias/emissao-nfe` §Contingência |
 | Cobrança atacado (2026-12-14): faturas com `vencimento_em`/`saldo_em_aberto`, `GET /v1/cobranca/atacado/dividas` (bloqueio derivado), `PATCH /v1/cobranca/atacado/teto` (por org) e `/teto-agregado`; emissão → `403 emissao_bloqueada_por_inadimplencia` | `/docs/changelog` 2026-12-14, `/docs/openapi/v1-revendedor.yaml` |
 | Escopo `documentacao:ler` (MCP) existe no catálogo e é concedível à credencial **delegada**; a credencial revendedor atual não o tem (403 em 2026-12-17) — solicitar à NotaFlows é opcional | `/docs/openapi/v1-revendedor.yaml` securitySchemes, verificação manual 2026-12-17 |
+| **Transferência de representante via M2M (2026-12-22/23):** `POST /v1/transferencias` (credencial do revendedor **destino**, `Idempotency-Key` obrigatória, `documento` + `escopos` + `webhook_url` opcional). Estados: `solicitada` → consentimento do titular (`/v1/organizacao/transferencias/{uuid}/consentir`, só usuário `proprietario`, 72 h) → decisão do representante de **origem A** (aprovar/recusar, 7 dias, silêncio → `em_arbitragem`) → `concluida` (execução atômica: encerra vínculo/credenciais/assinatura de A, cria vínculo de B com os escopos do pedido, assinatura atacado pro-rata; ledger/notas/documentos intactos; **B emite as próprias credenciais após a conclusão**; webhooks da organização desativados — titular reativa) ou `recusada`; `cancelada` (B) / `expirada` (72 h). Resultado por polling (`GET /v1/transferencias/{uuid}`) ou webhook HMAC `transferencia.concluida`/`transferencia.recusada` (assinatura `X-Notaflows-Assinatura: t=<unix>,v1=<hex>`, segredo 1× no 202, replay sem segredo) | `/docs/guias/transferencia`, `/docs/changelog` 2026-12-22/23 |
+| `409 organizacao_documento_duplicado` no provisionamento agora traz `detalhe` orientando o caminho oficial de transferência; `409 organizacao_em_varejo` = organização em varejo sem representante (transferência M2M **não** cobre — conversão manual); `409 organizacao_ja_vinculada`, `409 transferencia_ja_solicitada`, `404 organizacao_nao_encontrada`, `429 limite_de_solicitacoes_atingido` (default 5/representante/mês, `Retry-After`) | `/docs/guias/transferencia` §Erros estáveis, `/docs/changelog` 2026-12-22 |
+| **Correção de inconsistência (2026-12-21):** rotas de credenciais delegadas respondem **`403 vinculo_sem_escopo`** (código novo) quando o vínculo não tem `organizacoes:provisionar` — substitui a mensagem enganosa `escopo_insuficiente` que reportamos no smoke da fase-2; pré-condição do vínculo documentada nas specs. Novo guia **Conceitos** (representante, organização, canais varejo/atacado, unicidade global do `documento`, responsabilidade financeira) | `/docs/changelog` 2026-12-21, `/docs/guias/conceitos` |
+| **Quebra potencial (2026-12-22):** provisionamento atacado recusa `usuario_inicial.email` com **`422 email_dominio_do_representante`** quando o domínio é o mesmo de `revendedores.email_faturamento` (prova de titularidade — o representante não pode controlar a caixa do titular); correção exige nova `Idempotency-Key`. `email_faturamento` passa a ser obrigatório em todo representante | `/docs/changelog` 2026-12-22 |
+| Arbitragem (2026-12-23): `em_arbitragem` é decidida pelo suporte da plataforma (aprovar/recusar com observação); gatilhos: 3ª recusa do par em 90 dias, silêncio de A, dado legado, sem titular elegível, origem suspensa/encerrada; B só recebe webhook após a decisão | `/docs/changelog` 2026-12-23 |
 
 ## 5. Requisitos e regras consolidados
 
 **Funcionais**
-1. 1 organização NotaFlows por venue, provisionada sob a credencial revendedor (`POST /v1/organizacoes`, `Idempotency-Key` por venue, `usuario_inicial` como proprietário da org).
+1. 1 organização NotaFlows por venue, provisionada sob a credencial revendedor (`POST /v1/organizacoes`, `Idempotency-Key` por venue, `usuario_inicial` como proprietário da org, **com e-mail real do titular do venue** — nunca do domínio do representante, `422 email_dominio_do_representante`).
 2. Credencial delegada por organização (`POST /v1/organizacoes/{uuid}/credenciais`, secret aparece 1×) — armazenada criptografada; rotação via `POST .../{clientId}/rotacao` como caminho de recuperação.
 3. Emissão de NFC-e (`POST /v1/nfce`) com `Idempotency-Key` por (venue, pedido, tentativa); processamento assíncrono (202 → `pendente`).
 4. Gatilho de emissão configurável por venue, com opções separadas por canal (salão / delivery): automático ao fechar comanda, ou manual.
@@ -67,6 +72,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 8. Catálogo fiscal: NCM, unidade, CFOP e tributação por produto com defaults por venue; snapshot no item na hora da emissão; tributação delegada ao motor RTC (CRT 3) com matriz fechada na spec.
 9. Falhas fail-closed: 403 `emissao_bloqueada_por_inadimplencia`/`teto_de_consumo_atingido` e `revendedor_suspenso`/`revendedor_encerrado` bloqueiam emissão e sinalizam o venue; 401/5xx → retry com backoff; nunca emitir duplicado (idempotência do provedor + replay tolerado).
 10. Ambiente: emitentes nascem em **homologação**; produção exige habilitação na NotaFlows + certificado testado pelo venue.
+11. **Transferência de organização existente (RD17/RD18):** quando o provisionamento responder `409 organizacao_documento_duplicado`, o Neurabar dispara `POST /v1/transferencias` (mesmos escopos do vínculo — RD16) e acompanha o estado no painel (`solicitada`/`consentida`/`concluida`/`recusada`/`em_arbitragem`/`cancelada`/`expirada`), informando o operador para o titular consentir em até 72 h; na `concluida`, retoma o fluxo da fase-2 (vínculo local + credencial delegada própria). `409 organizacao_em_varejo` → sinalizar conversão manual com a NotaFlows (RD19).
 
 **Não funcionais:** segredos por venue (credencial delegada + segredo de webhook) criptografados em repouso; PFX/senha de certificado em trânsito sem persistência; auditoria de ações fiscais (`AuditLog` existente); observabilidade de emissões (log por nota) e de entregas de webhook; testes com `Http::fake` seguindo o padrão do projeto.
 
@@ -90,14 +96,18 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD14 | Bloqueios da NotaFlows (inadimplência/teto) viram estado visível no painel do venue, sem tentativa de bypass | confirmada |
 | RD15 | Cadastros NotaFlows `/clientes` e `/produtos` **fora do MLP**: emissão envia itens e destinatário inline (NFCe sem destinatário é válida); cadastros ficam como fase futura, se o painel/checklist exigir | proposta (nova) |
 | RD16 | Vínculo provisionado com `organizacoes:provisionar` + os 5 escopos do MLP — `notas:emitir`, `notas:consultar`, `certificados:gerir`, `organizacoes:gerir`, `webhooks:gerir` — limitado aos `escopos_maximos` do revendedor; credencial delegada restrita aos 5 escopos concedíveis do MLP (sem `organizacoes:provisionar`); `cobranca:consultar` entra na fase-8 (evidência: diagnóstico NotaFlows e API — `422 escopo_nao_permitido` na credencial) | confirmada |
+| RD17 | **Transferência de organização existente** entra como `fase-9`, com dependência de `fase-2` e **polling de status** (`GET /v1/transferencias/{uuid}`) como caminho primário; o webhook de resultado (`transferencia.concluida`/`recusada`) é adicionado quando o receptor HMAC da fase-6 existir | confirmada (2026-12-28) |
+| RD18 | No `409 organizacao_documento_duplicado`, o Neurabar **dispara o pedido, acompanha o estado e informa** o operador (consentimento do titular em 72 h); sem bloqueio silencioso nem tentativa de contornar a unicidade | confirmada (2026-12-28) |
+| RD19 | **Conversão varejo→atacado é manual** (`409 organizacao_em_varejo` — transferência M2M não cobre): o Neurabar sinaliza a situação e aguarda a NotaFlows; depois da conversão, retoma o fluxo normal de vínculo | confirmada (2026-12-28) |
+| RD20 | `usuario_inicial.email` é sempre o e-mail do **titular do venue** (nunca e-mail gerado no domínio do Neurabar); validação local antecipa o `422 email_dominio_do_representante` com aviso amigável — ajuste incorporado à fase-9 | proposta (nova) |
 
 ## 7. Arquitetura em nível macro
 
 - **Camada de conectividade:** `NotaFlowsClient` (HTTP) + `NotaFlowsTokenManager` (cache Redis) sob contrato `NotaFlowsContract` com `Fake` para local/testing — espelha o padrão `PaymentGatewayContract`. **Dois principals:** credencial revendedor (provisionar, reconciliar, cobrança) e credencial delegada por venue (configurar + operar), cada um com cache de token próprio.
 - **Config:** `config/notaflows.php` (base_url, client_id, client_secret revendedor) — já existe; adicionar timeouts/retry e versão de contrato pinada (2.0.0).
-- **Saas (conexão `saas`):** tabela de vínculo `venues ↔ organizações NotaFlows` (uuid, credencial delegada criptografada, segredo de webhook criptografado, status do provisionamento).
+- **Saas (conexão `saas`):** tabela de vínculo `venues ↔ organizações NotaFlows` (uuid, credencial delegada criptografada, segredo de webhook criptografado, status do provisionamento) e **pedidos de transferência** (uuid NotaFlows, documento, estado, motivo de recusa, expiração — fase-9).
 - **Operacional (conexão do venue):** campos fiscais do venue, catálogo fiscal por produto, `FiscalNote` (estado, referência, ambiente, links XML/PDF), configuração de gatilho por canal.
-- **Jobs:** emissão (database queue, idempotente), polling de reconciliação por venue com notas não-terminais (fallback do webhook), job de processamento de webhook (padrão `ProcessGatewayWebhookJob`), comandos de reconciliação de organizações e de rotação de segredo.
+- **Jobs:** emissão (database queue, idempotente), polling de reconciliação por venue com notas não-terminais (fallback do webhook), job de processamento de webhook (padrão `ProcessGatewayWebhookJob`), **polling de estado de transferências por venue** (fase-9), comandos de reconciliação de organizações e de rotação de segredo.
 - **Webhook receptor:** endpoint público único com verificação HMAC por organização, tolerância at-least-once (dedup por event id) e dispatch para job por venue.
 - **UI:** aba fiscal em `Settings` do venue (dados fiscais, upload do A1, CSC, gatilhos por canal) + ações de nota no pedido/comanda; página `FiscalNote` scaffold existente vira o painel de notas.
 
@@ -116,8 +126,8 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 - **Entrega macro:** modelo de vínculo saas, action idempotente de provisionamento (`POST /v1/organizacoes` com `escopos` do vínculo + `usuario_inicial` + credencial delegada), rotação de segredo (`POST .../credenciais/{clientId}/rotacao`), listagem (`GET .../credenciais`), encerramento de vínculo (`DELETE .../vinculo`), comando de reconciliação com `GET /v1/revendedor/organizacoes`, status no painel admin.
 - **Critério de conclusão:** provisionar venue em homologação via comando/UI e ver a organização listada na API do revendedor; replay idempotente sem duplicar; rotação de segredo refletida e operante.
 - **Dependências:** fase-1
-- **Não entra:** emitente/certificado/CSC (fase-3), cobrança (fase-8).
-- **Riscos:** secret delegado só aparece 1× (rotação do representante é o caminho de recuperação); `revendedor_suspenso`/`revendedor_encerrado` derrubam delegados em cascata (sinalizar e monitorar); `escopos_maximos`/`limite_organizacoes` do revendedor são premissas externas da NotaFlows.
+- **Não entra:** emitente/certificado/CSC (fase-3), cobrança (fase-8), transferência de organização existente (fase-9 — o 409 `organizacao_documento_duplicado` vira sinalização para esse fluxo).
+- **Riscos:** secret delegado só aparece 1× (rotação do representante é o caminho de recuperação); `revendedor_suspenso`/`revendedor_encerrado` derrubam delegados em cascata (sinalizar e monitorar); `escopos_maximos`/`limite_organizacoes` do revendedor são premissas externas da NotaFlows; **ajuste pós-implementação (fase-9):** o provedor corrigiu a inconsistência do vínculo — o novo código `403 vinculo_sem_escopo` substitui o `escopo_insuficiente` enganoso (mapear no tratamento de erros) e `usuario_inicial.email` no domínio do representante passa a ser recusado (`422 email_dominio_do_representante` — RD20).
 
 ### fase-3 — Configuração fiscal via API (emitente, certificado A1, série/CSC)
 - **Objetivo/valor:** venue fiscalmente habilitado em homologação **sem sair do Neurabar**: emitente + certificado A1 ativo (+ série e CSC), tudo via credencial delegada.
@@ -148,7 +158,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 - **Entrega macro:** registro do webhook por org via credencial delegada (`POST /v1/webhooks` — `Idempotency-Key` obrigatória, segredo HMAC aparece 1× e é guardado criptografado), receptor público com validação HMAC por org e dedup at-least-once (padrão `GatewayWebhookEvent`), eventos `nota.autorizada`/`rejeitada`/`denegada`/`erro`/`em_contingencia`/`certificado.vencendo`, polling de reconciliação para não-terminais, estados da `FiscalNote`, download de XML/PDF (URL assinada), sinalização no pedido, retry/backoff.
 - **Critério de conclusão:** nota real em homologação chega a estado terminal via webhook no Neurabar com XML/PDF baixáveis; evento perdido (webhook desligado) recuperado pelo polling; rejeição SEFAZ visível ao operador.
 - **Dependências:** fase-2 (credencial com `webhooks:gerir`), fase-5
-- **Não entra:** cancelamento (fase-7).
+- **Não entra:** cancelamento (fase-7); webhook de resultado de transferência (`transferencia.concluida`/`recusada` — fase-9 usa polling; o receptor desta fase ganha esses eventos quando a fase-9 concluir).
 - **Riscos:** segredo de webhook perdido → desativar e recriar (rota de recuperação no painel); allowlist de domínio do webhook (opt-in da plataforma NotaFlows) pode bloquear o host do Neurabar — validar cedo; polling respeita `throttle:publico` (60/min por IP) — agendar por venue com backoff.
 
 ### fase-7 — Cancelamento de NFC-e
@@ -167,25 +177,34 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 - **Não entra:** checkout/cartão do revendedor (fora do escopo inicial; NotaFlows cobra por fora).
 - **Riscos:** contrato de faturamento de atacado pode mudar; alinhar repasse com o modelo comercial do Neurabar.
 
+### fase-9 — Transferência de organização existente (cliente já na NotaFlows)
+- **Objetivo/valor:** cliente cujo CNPJ já está na NotaFlows (atendido por **outro representante**) passa para o Neurabar **sem duplicar o cadastro fiscal**, com o operador informado de cada estado — destrava a adoção de venues já fiscalmente ativos.
+- **Entrega macro:** entidade de pedido de transferência (saas), action `POST /v1/transferencias` (credencial revendedor, `Idempotency-Key` por venue+documento, `documento` + escopos do vínculo RD16), disparo e sinalização no `409 organizacao_documento_duplicado` do provisionamento (RD18), polling de estado (`GET /v1/transferencias/{uuid}`) com os 8 estados no painel (solicitada/consentida/concluida/recusada/em_arbitragem/cancelada/expirada + motivo de recusa), orientação de consentimento do titular (72 h) e **retomada automática do fluxo da fase-2 na conclusão** (vínculo local + credencial delegada própria — o provedor exige que B emita as credenciais após a transferência); tratamento de `409 organizacao_em_varejo` (RD19), `409 organizacao_ja_vinculada` e `409 transferencia_ja_solicitada`; ajuste do mapeamento `403 vinculo_sem_escopo` e da validação do e-mail do titular (RD20).
+- **Critério de conclusão:** em homologação com `Http::fake`, o 409 duplicado dispara o pedido, os estados avançam pelo polling até `concluida` e o venue retoma o provisionamento local; smoke real pendente de um par de teste com dois representantes (premissa externa — ver §10).
+- **Dependências:** fase-2
+- **Não entra:** conversão varejo→atacado (manual — RD19); decisões da origem A (o Neurabar é destino no MLP); webhook de resultado (fase-6); decisões de arbitragem (suporte da plataforma — o Neurabar só acompanha o estado).
+- **Riscos:** consentimento do titular expira em 72 h (UX de aviso e re-disparo); limite mensal de 5 solicitações/representante (`429 limite_de_solicitacoes_atingido` — sinalizar e agendar para o mês seguinte); janela de decisão da origem (7 dias, silêncio → arbitragem — estado acompanhado); e-mail do titular no domínio do representante (RD20); pedido duplicado/vinculação prévia viram estados, não erros fatais.
+
 ## 9. Sequência, paralelismo, caminho crítico e gates
 
 ```
 fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ──▶ fase-7   (caminho crítico)
                  │              │
                  ├──▶ fase-4 ───┘
+                 ├──▶ fase-9 (paralela após fase-2; MLP)
                  └──▶ fase-8 (paralela após fase-2; pós-MLP)
 ```
 
 - **Caminho crítico:** 1→2→3→5→6→7.
-- **Paralelismo real:** fase-4 com fase-3 (ambas após fase-2); fase-8 independente de 3–7.
+- **Paralelismo real:** fase-4 com fase-3 (ambas após fase-2); fase-9 e fase-8 independentes de 3–7.
 - **Gates:** G1 após fase-1 (cliente estável, specs 2.0.0 pinadas); G2 após fase-5 (primeira NFC-e pendente real em homologação); G3 após fase-7 (MLP completo em homologação — decisão humana de seguir para produção, RD8).
-- **MLP:** fases 1–7; **pós-MLP:** fase-8 (+ NFe/CCe/inutilização/contingência em fases futuras).
+- **MLP:** fases 1–7 + fase-9; **pós-MLP:** fase-8 (+ NFe/CCe/inutilização/contingência em fases futuras).
 
 ## 10. Riscos, mitigação, premissas e pendências
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| Contrato NotaFlows evolui rápido (2.0.0 publicada como quebra sem transição) | integração quebra a qualquer momento | pinar versão, testes de contrato, acompanhar changelog a cada release |
+| Contrato NotaFlows evolui rápido (2.0.0 publicada como quebra sem transição; correções semanais) | integração quebra a qualquer momento | pinar versão, testes de contrato, acompanhar changelog a cada release (as correções de 2026-12-21/22/23 já foram absorvidas neste roadmap) |
 | PFX/senha do A1 transitam pelo Neurabar (RD5) | material criptográfico do cliente exposto a incidente | nunca persistir/logar; upload em trânsito direto; auditoria do fluxo |
 | Segredo de webhook perdido (aparece 1×) | status para de chegar em tempo real | guardar criptografado; polling de reconciliação cobre a lacuna; recriar webhook por comando |
 | `revendedor_suspenso`/`revendedor_encerrado` derruba credenciais delegadas | todos os venues param de emitir | monitorar/sinalizar; manter contato com a NotaFlows para reativação |
@@ -194,10 +213,14 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | `documentacao:ler` ausente na credencial revendedor | MCP indisponível para o revendedor | usar specs públicos pinados; escopo agora é concedível à credencial delegada (solicitar é opcional) |
 | Produção fiscal é gate externo | atraso no go-live | homologação completa no MLP; runbook de ativação por venue |
 | Dados fiscais incompletos por venue/produto | emissão bloqueada | fail-closed com sinalização clara (nunca emitir com dados errados) |
+| Consentimento do titular expira (72 h) na transferência | pedido expira e precisa ser re-solicitado (consome cota) | aviso claro ao operador; re-disparo com nova chave |
+| Limite mensal de 5 transferências por representante (`429`) | adoção de clientes existentes atrasa | sinalizar e agendar para o mês seguinte; alinhar eventual aumento com a NotaFlows |
+| `422 email_dominio_do_representante` no provisionamento | provisionamento falha com e-mail gerado | coletar o e-mail real do titular (RD20); validação local amigável |
+| Caso Cardinal: org em varejo (conversão manual) | primeiro cliente real parado na fase-3 | RD19: sinalizar e aguardar a conversão da NotaFlows; retomar o vínculo após a conversão |
 
-**Premissas:** credencial revendedor mantém escopos `organizacoes:provisionar` (+ `cobranca:atacado` para a fase-8); `escopos_maximos` do revendedor inclui os 5 escopos do MLP (RD16); `limite_organizacoes` comporta a base de venues; token 900 s permanece; homologação aceita emitentes de teste sem certificado testado (produção exige).
+**Premissas:** credencial revendedor mantém escopos `organizacoes:provisionar` (+ `cobranca:atacado` para a fase-8); `escopos_maximos` do revendedor inclui os 5 escopos do MLP (RD16); `limite_organizacoes` comporta a base de venues; token 900 s permanece; homologação aceita emitentes de teste sem certificado testado (produção exige); `email_faturamento` do representante está preenchido na NotaFlows (obrigatório desde 2026-12-22).
 
-**Pendências externas:** nenhuma bloqueante para o MLP — RD7 (webhooks) resolvida em 2026-12-18; alinhar com a NotaFlows apenas a allowlist de domínio (fase-6) e os escopos da credencial revendedor (RD16).
+**Pendências externas:** conversão manual da Cardinal (varejo→atacado) em andamento com a NotaFlows — destrava o smoke do certificado da fase-3; par de teste com dois representantes para o smoke real da fase-9; allowlist de domínio (fase-6) e escopos da credencial revendedor (RD16) já alinhados.
 
 ## 11. Índice de fases
 
@@ -211,7 +234,8 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-6 | Sincronização por webhook (status, XML, PDF) | - | Sem spec |
 | fase-7 | Cancelamento de NFC-e | - | Sem spec |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
+| fase-9 | Transferência de organização existente (cliente já na NotaFlows) | - | Sem spec |
 
 ## 12. Próximo passo
 
-Detalhar a primeira fase elegível (`fase-1 — Conectividade NotaFlows`) com `mercurio-detalha-plano`, que fecha contratos (versão 2.0.0 pinada), matriz de testes e aceite por comando.
+Retomar a execução com `sol-roda-plano`: (1) fechar o smoke da fase-3 (certificado A1 — pendente da conversão manual da Cardinal na NotaFlows, RD19) e integrá-la ao épico; (2) detalhar a `fase-9 — Transferência de organização existente` com `mercurio-detalha-plano` (elegível: depende só da fase-2, já implementada), seguida da `fase-4 — Catálogo fiscal de produtos`.

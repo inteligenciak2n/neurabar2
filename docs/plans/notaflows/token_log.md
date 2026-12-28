@@ -20,3 +20,4 @@
 |marte-implementa-plano|29430731|$0.2852|2026-12-21T18:02:04-03:00|docs/plans/notaflows/fase-3-configuracao-fiscal-api.md|fase-3|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|4880218|$0.2386|2026-12-21T18:10:32-03:00|docs/plans/notaflows/fase-3-configuracao-fiscal-api.md|fase-3|deepseek/deepseek-v4-pro#max|
 |sol-roda-plano|146729326|$5.0245|2026-12-23T15:46:04-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
+|jupiter-cria-plano|5905449|$0.1946|2026-12-28T09:31:08-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
