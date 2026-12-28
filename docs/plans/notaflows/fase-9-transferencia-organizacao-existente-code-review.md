@@ -65,3 +65,10 @@ Não aplicável (não houve re-revisão; nenhum achado de código a corrigir).
 | `vendor/bin/sail artisan route:list --name=notaflows.transferencia.verificar` | 1 rota POST — **pass** |
 | `vendor/bin/sail artisan migrate:status --database=saas --path=database/migrations/saas` | 2 migrations `2026_12_28_*` `Ran` — **pass** |
 | `grep -n "evidência humana" ...-progress.md` | presente — **pass** (evidência humana em si: **pendente**) |
+
+## 7. Decisão humana e veredito final (2026-12-28)
+
+- **Pergunta devolvida à Sol:** como tratar a pendência D-4 (smoke real com par de dois representantes) — (1) aprovar com pendência registrada; (2) aguardar o par de teste; (3) pausar.
+- **Decisão registrada:** **opção 1 — "Aprovar com pendência D-4 registrada".**
+- **Veredito final:** **Aprovada** (`Implementada`) com a pendência **D-4** declarada e com dono (Operação Neurabar + NotaFlows). Nenhum achado de código; todos os critérios automatizáveis evidenciados (60 testes nomeados presentes, suíte completa 4 skipped/1464 passed). O critério "Smoke real (premissa externa)" permanece **desmarcado** e nunca é dado como cumprido por inferência; o roteiro de execução continua no progress file.
+- **Estado aplicado:** spec → `Status: Implementada` + checkboxes da seção 8 marcados (exceto smoke) + coluna `Evidência` da seção 11 preenchida; índice do roadmap §11 → `fase-9 … Implementada`; seção 10 → D-4 atualizada como pendência aprovada com dono.
