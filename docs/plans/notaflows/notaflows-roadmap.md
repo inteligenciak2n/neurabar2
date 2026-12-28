@@ -230,7 +230,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-ponta.md) | Implementada |
 | fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | [fase-3-configuracao-fiscal-api.md](fase-3-configuracao-fiscal-api.md) | Implementada |
 | fase-4 | Catálogo fiscal de produtos | [fase-4-catalogo-fiscal-produtos.md](fase-4-catalogo-fiscal-produtos.md) | Implementada |
-| fase-5 | Emissão de NFC-e | - | Sem spec |
+| fase-5 | Emissão de NFC-e | [fase-5-emissao-nfce.md](fase-5-emissao-nfce.md) | Planejada |
 | fase-6 | Sincronização por webhook (status, XML, PDF) | - | Sem spec |
 | fase-7 | Cancelamento de NFC-e | - | Sem spec |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
