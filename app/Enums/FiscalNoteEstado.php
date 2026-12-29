@@ -116,6 +116,14 @@ enum FiscalNoteEstado: string
     }
 
     /**
+     * Só nota autorizada é cancelável localmente (T7.2, D4).
+     */
+    public function podeCancelar(): bool
+    {
+        return $this === self::Autorizada;
+    }
+
+    /**
      * Mapeamento fail-closed do estado do provedor (D7); desconhecido => null.
      */
     public static function doProvedor(string $valor): ?self

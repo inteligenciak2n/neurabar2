@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\FiscalNoteCancelamentoEstado;
 use App\Enums\FiscalNoteEstado;
 use App\Enums\NotaFlowsVinculoEstado;
 use App\Jobs\NotaFlows\SincronizarNotasDoVenueJob;
@@ -69,11 +70,19 @@ class NotaFlowsNotasSincronizarCommand extends Command
                 $base = FiscalNote::query()
                     ->whereNotNull('referencia')
                     ->whereNull('sincronizacao_expirada_em')
-                    ->whereIn('estado', [
-                        FiscalNoteEstado::Pendente->value,
-                        FiscalNoteEstado::EmContingencia->value,
-                        FiscalNoteEstado::Indeterminada->value,
-                    ]);
+                    ->where(function ($consulta): void {
+                        $consulta->whereIn('estado', [
+                            FiscalNoteEstado::Pendente->value,
+                            FiscalNoteEstado::EmContingencia->value,
+                            FiscalNoteEstado::Indeterminada->value,
+                        ])->orWhere(function ($cancelamento): void {
+                            $cancelamento->where('estado', FiscalNoteEstado::Autorizada->value)
+                                ->whereIn('cancelamento_estado', [
+                                    FiscalNoteCancelamentoEstado::Solicitando->value,
+                                    FiscalNoteCancelamentoEstado::Solicitado->value,
+                                ]);
+                        });
+                    });
 
                 (clone $base)->whereNull('proxima_sincronizacao_em')
                     ->update(['proxima_sincronizacao_em' => $agora]);

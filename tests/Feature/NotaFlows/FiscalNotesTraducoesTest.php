@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\NotaFlows;
 
+use App\Exceptions\NotaFlows\CancelamentoNfceNaoPermitidaException;
 use App\Support\NotaFlows\NotaFlowsMensagensEmissao;
 use Tests\TestCase;
 
@@ -43,6 +44,65 @@ class FiscalNotesTraducoesTest extends TestCase
             foreach ($chaves as $chave) {
                 $this->assertArrayHasKey($chave, $conteudo, "Chave ausente em {$locale}: {$chave}");
                 $this->assertNotSame('', trim((string) $conteudo[$chave]));
+            }
+        }
+    }
+
+    public function test_strings_do_cancelamento_existem_nos_tres_idiomas(): void
+    {
+        $chaves = [
+            'Cancel NFC-e',
+            'Cancellation requested – confirming…',
+            'Cancellation requested – waiting for confirmation',
+            'Cancellation not confirmed – update or try again',
+            'Cancellation refused',
+            'SEFAZ usually accepts NFC-e cancellation up to 30 minutes after authorization.',
+            'The usual 30-minute window has passed; the provider may refuse the cancellation.',
+            'Cancelling an NFC-e is irreversible.',
+            'Justification',
+            'Explain the reason for the cancellation (15 to 255 characters).',
+            'Minimum 15 characters',
+            'Confirm cancellation',
+            'Cancel',
+        ];
+
+        foreach (['en', 'es', 'pt'] as $locale) {
+            $conteudo = json_decode(
+                (string) file_get_contents(resource_path("translations/{$locale}/FiscalNotes.json")),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+
+            foreach ($chaves as $chave) {
+                $this->assertArrayHasKey($chave, $conteudo, "Chave ausente em {$locale}: {$chave}");
+                $this->assertNotSame('', trim((string) $conteudo[$chave]));
+            }
+        }
+    }
+
+    public function test_todos_os_codigos_de_cancelamento_tem_traducao(): void
+    {
+        $arquivos = [];
+
+        foreach (['en', 'es', 'pt'] as $locale) {
+            $conteudo = json_decode(
+                (string) file_get_contents(resource_path("translations/{$locale}/FiscalNotes.json")),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+
+            $this->assertIsArray($conteudo);
+            $arquivos[$locale] = $conteudo;
+        }
+
+        foreach (CancelamentoNfceNaoPermitidaException::CODIGOS as $codigo) {
+            $frase = NotaFlowsMensagensEmissao::paraCodigo($codigo);
+
+            $this->assertNotSame(NotaFlowsMensagensEmissao::MENSAGEM_GENERICA, $frase, "Código sem mensagem: {$codigo}");
+
+            foreach ($arquivos as $locale => $traducoes) {
+                $this->assertArrayHasKey($frase, $traducoes, "Frase sem tradução ({$locale}) para {$codigo}: {$frase}");
+                $this->assertNotSame('', trim((string) $traducoes[$frase]));
             }
         }
     }

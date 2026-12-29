@@ -60,6 +60,10 @@ final class NotaFlowsMensagensEmissao
         'documento_temporariamente_indisponivel',
         'sincronizacao_nao_permitida',
         'provedor_indisponivel',
+        'nota_nao_cancelavel',
+        'nota_ja_cancelada',
+        'cancelamento_em_andamento',
+        'cancelamento_recusado',
     ];
 
     /**
@@ -111,6 +115,10 @@ final class NotaFlowsMensagensEmissao
         'documento_temporariamente_indisponivel' => 'The document is temporarily unavailable. Please try again later.',
         'sincronizacao_nao_permitida' => 'This NFC-e cannot be synchronized in its current state.',
         'provedor_indisponivel' => 'The fiscal provider is unavailable. Please try again later.',
+        'nota_nao_cancelavel' => 'This NFC-e cannot be cancelled in its current state.',
+        'nota_ja_cancelada' => 'This NFC-e is already cancelled.',
+        'cancelamento_em_andamento' => 'A cancellation is already in progress for this NFC-e.',
+        'cancelamento_recusado' => 'The fiscal provider refused the cancellation.',
     ];
 
     public static function paraCodigo(string $codigo): string

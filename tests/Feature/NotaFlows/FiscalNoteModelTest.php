@@ -103,6 +103,102 @@ class FiscalNoteModelTest extends TestCase
         }
     }
 
+    public function test_cancelamento_fora_do_fillable_e_hidden(): void
+    {
+        $venue = Venue::factory()->create();
+        $attendance = Attendance::factory()->closed()->create(['venue_id' => $venue->id]);
+
+        $nota = new FiscalNote;
+
+        try {
+            $nota->fill([
+                'cancelamento_estado' => 'solicitando',
+                'cancelamento_tentativa' => 1,
+                'cancelamento_justificativa' => 'Texto de justificativa qualquer',
+                'cancelamento_chave_idempotencia' => 'venue:nota:cancel:1',
+            ]);
+        } catch (MassAssignmentException) {
+            // Em ambientes com preventSilentlyDiscardingAttributes o fill() lança.
+        }
+
+        $this->assertSame([], $nota->getAttributes());
+
+        $nota = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'cancelamento_estado' => 'recusado',
+            'cancelamento_tentativa' => 1,
+            'cancelamento_justificativa' => 'Texto de justificativa secreto',
+            'cancelamento_chave_idempotencia' => 'venue:nota:cancel:1',
+        ]);
+
+        $array = $nota->toArray();
+        $this->assertArrayNotHasKey('cancelamento_justificativa', $array);
+        $this->assertArrayNotHasKey('cancelamento_chave_idempotencia', $array);
+    }
+
+    public function test_pode_sincronizar_manual_com_cancelamento_pendente(): void
+    {
+        $venue = Venue::factory()->create();
+        $attendance = Attendance::factory()->closed()->create(['venue_id' => $venue->id]);
+
+        $comSolicitado = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 1,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => 'solicitado',
+        ]);
+        $comSolicitando = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 2,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => 'solicitando',
+        ]);
+        $comExpirado = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 3,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => 'expirado',
+        ]);
+        $comRecusado = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 4,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => 'recusado',
+        ]);
+        $comum = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 5,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => null,
+        ]);
+        $cancelada = FiscalNote::factory()->create([
+            'venue_id' => $venue->id,
+            'attendance_id' => $attendance->id,
+            'tentativa' => 6,
+            'estado' => FiscalNoteEstado::Cancelada,
+            'referencia' => (string) Str::uuid(),
+            'cancelamento_estado' => 'confirmado',
+        ]);
+
+        $this->assertTrue($comSolicitado->podeSincronizarManual());
+        $this->assertTrue($comSolicitando->podeSincronizarManual());
+        $this->assertTrue($comExpirado->podeSincronizarManual());
+        $this->assertFalse($comRecusado->podeSincronizarManual());
+        $this->assertFalse($comum->podeSincronizarManual());
+        $this->assertFalse($cancelada->podeSincronizarManual());
+    }
+
     public function test_terminal_nesta_fase(): void
     {
         $this->assertFalse(FiscalNoteEstado::Pendente->terminalNestaFase());

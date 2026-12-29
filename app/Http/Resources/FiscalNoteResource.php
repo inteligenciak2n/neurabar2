@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\FiscalNoteCancelamentoEstado;
 use App\Enums\FiscalNoteEstado;
 use App\Models\Fiscal\FiscalNote;
 use App\Support\NotaFlows\NotaFlowsMensagensEmissao;
@@ -22,6 +23,16 @@ class FiscalNoteResource extends JsonResource
         if ($codigoComanda === null || trim((string) $codigoComanda) === '') {
             $numero = $atendimento?->orders?->first()?->order_number;
             $codigoComanda = $numero !== null ? (string) $numero : null;
+        }
+
+        $prazoAvisoMinutos = max(1, (int) config('notaflows.cancelamento.prazo_aviso_minutos', 30));
+        $prazoAvisoAte = $this->autorizada_em?->copy()->addMinutes($prazoAvisoMinutos);
+        $mensagemCancelamento = null;
+
+        if ($this->cancelamento_motivo_codigo !== null) {
+            $mensagemCancelamento = in_array($this->cancelamento_motivo_codigo, NotaFlowsMensagensEmissao::CODIGOS, true)
+                ? NotaFlowsMensagensEmissao::paraCodigo($this->cancelamento_motivo_codigo)
+                : NotaFlowsMensagensEmissao::paraCodigo('cancelamento_recusado');
         }
 
         return [
@@ -50,12 +61,25 @@ class FiscalNoteResource extends JsonResource
                 'pdf' => (bool) $this->documento_pdf,
             ],
             'sincronizacao_expirada' => $this->sincronizacao_expirada_em !== null,
+            'cancelamento' => [
+                'estado' => $this->cancelamento_estado?->value,
+                'tentativa' => (int) $this->cancelamento_tentativa,
+                'solicitada_em' => $this->cancelamento_solicitada_em?->toIso8601String(),
+                'motivo_codigo' => $this->cancelamento_motivo_codigo,
+                'motivo' => $this->cancelamento_motivo_detalhe,
+                'mensagem' => $mensagemCancelamento,
+                'prazo_aviso_ate' => $prazoAvisoAte?->toIso8601String(),
+                'prazo_aviso_vencido' => $prazoAvisoAte !== null && now()->greaterThan($prazoAvisoAte),
+            ],
             'created_at' => $this->created_at?->toIso8601String(),
             'acoes' => [
                 'reenviar' => $this->estado->podeReenviar($this->motivo_codigo),
                 'reemitir' => $this->estado->podeReemitir()
                     && ($this->referencia === null || $this->estado === FiscalNoteEstado::Rejeitada),
-                'sincronizar' => $this->estado->podeSincronizarManual() && $this->referencia !== null,
+                'sincronizar' => $this->podeSincronizarManual() && $this->referencia !== null,
+                'cancelar' => $this->estado->podeCancelar()
+                    && $this->referencia !== null
+                    && $this->cancelamento_estado !== FiscalNoteCancelamentoEstado::Solicitado,
                 'baixar' => ($this->documento_xml || $this->documento_pdf)
                     && in_array($this->estado, [
                         FiscalNoteEstado::Autorizada,
