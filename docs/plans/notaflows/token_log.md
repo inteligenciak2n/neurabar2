@@ -41,3 +41,4 @@
 |marte-implementa-plano|21889425|$0.2289|2026-12-29T14:13:00-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|9753186|$0.3823|2026-12-29T14:28:36-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|3442897|$0.0980|2026-12-29T14:41:31-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|4006356|$0.1814|2026-12-29T14:47:50-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
