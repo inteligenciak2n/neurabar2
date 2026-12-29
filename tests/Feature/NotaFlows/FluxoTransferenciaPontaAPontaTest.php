@@ -181,7 +181,72 @@ class FluxoTransferenciaPontaAPontaTest extends TestCase
         $this->assertSame($organizacaoUuid, $vinculo->organizacao_uuid);
         $this->assertSame($clientId, $vinculo->credencial_client_id);
         $this->assertSame($segredo, $vinculo->credencial_secret);
-        $this->assertCount(6, $this->fake->requisicoes());
+        $this->assertCount(7, $this->fake->requisicoes());
+    }
+
+    public function test_evento_concluida_acelera_e_retoma(): void
+    {
+        $venue = $this->criarVenueComOwner();
+        $organizacaoUuid = (string) Str::uuid();
+        $clientId = (string) Str::uuid();
+        $segredoWebhook = 'SEGREDO-WEBHOOK-VINCULO-XYZ';
+
+        $transferencia = NotaFlowsTransferencia::factory()->concluida()->create([
+            'venue_id' => $venue->id,
+            'documento' => self::DOCUMENTO,
+            'transferencia_uuid' => (string) Str::uuid(),
+            'retomada_em' => null,
+            'proxima_consulta_em' => now()->addHour(),
+        ]);
+        $transferencia->forceFill([
+            'webhook_habilitado' => true,
+            'webhook_segredo' => 'SEGREDO-TRANSF-EVENTO',
+        ])->save();
+
+        $this->fake->responder('GET', '/v1/revendedor/organizacoes', new NotaFlowsResposta(200, [
+            'dados' => [[
+                'uuid' => $organizacaoUuid,
+                'nome' => 'Bar Ponta a Ponta',
+                'documento' => self::DOCUMENTO,
+                'estado' => 'ativa',
+            ]],
+            'proximo_apos_id' => null,
+        ]));
+        $this->fake->responder('POST', "/v1/organizacoes/{$organizacaoUuid}/credenciais", new NotaFlowsResposta(200, [
+            'dados' => ['client_id' => $clientId, 'client_secret' => 'SEGREDO-CRED-EVENTO'],
+        ]));
+        $this->fake->responder('POST', '/v1/webhooks', new NotaFlowsResposta(201, [
+            'dados' => ['referencia' => (string) Str::uuid(), 'estado' => 'ativo'],
+            'segredo_assinatura' => $segredoWebhook,
+        ]));
+
+        $corpo = json_encode(['evento' => 'transferencia.concluida'], JSON_THROW_ON_ERROR);
+        $agora = time();
+        $assinatura = sprintf('t=%d,v1=%s', $agora, hash_hmac('sha256', $agora.'.'.$corpo, 'SEGREDO-TRANSF-EVENTO'));
+
+        $this->call('POST', route('api.notaflows.webhooks.transferencia', ['transferencia' => (string) $transferencia->id]), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_NOTAFLOWS_ASSINATURA' => $assinatura,
+        ], $corpo)->assertStatus(202);
+
+        $transferencia->refresh();
+        $this->assertNotNull($transferencia->retomada_em);
+        $this->assertNull($transferencia->webhook_segredo);
+
+        $vinculo = NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->firstOrFail();
+        $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
+        $this->assertSame('ativo', $vinculo->webhook_estado->value);
+        $this->assertSame($segredoWebhook, $vinculo->webhook_segredo);
+
+        // Assinatura com o segredo do vínculo não é aceita na rota de transferência.
+        $semAssinatura = sprintf('t=%d,v1=%s', $agora, hash_hmac('sha256', $agora.'.'.$corpo, $segredoWebhook));
+
+        $this->call('POST', route('api.notaflows.webhooks.transferencia', ['transferencia' => (string) $transferencia->id]), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_NOTAFLOWS_ASSINATURA' => $semAssinatura,
+        ], $corpo)->assertStatus(401);
     }
 
     public function test_recusada_nao_cria_vinculo_e_novo_provisionar_cria_nova_tentativa(): void

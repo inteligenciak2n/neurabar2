@@ -17,10 +17,12 @@ use App\Models\NotaFlowsTransferencia;
 use App\Models\Tenant\Venue;
 use App\Models\User;
 use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsArquivo;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
 use App\Services\NotaFlows\NotaFlowsResposta;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\RefreshAllDatabases;
 use Tests\TestCase;
@@ -182,7 +184,7 @@ class AcompanharTransferenciaNotaFlowsActionTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'notaflows.transferencia.retomada')->exists());
 
         $this->assertSame(NotaFlowsTransferenciaEstado::Solicitada, $ruido->fresh()->estado);
-        $this->assertCount(4, $this->fake->requisicoes());
+        $this->assertCount(5, $this->fake->requisicoes());
     }
 
     public function test_recusada_grava_motivo_e_encerra(): void
@@ -436,6 +438,15 @@ class AcompanharTransferenciaNotaFlowsActionTest extends TestCase
                 return $this->interno->listarOrganizacoesDoRevendedor();
             }
 
+            public function baixar(
+                NotaFlowsPrincipal $principal,
+                string $caminho,
+                array $tiposAceitos,
+                int $maxBytes,
+            ): NotaFlowsArquivo {
+                return $this->interno->baixar($principal, $caminho, $tiposAceitos, $maxBytes);
+            }
+
             public function enviar(
                 NotaFlowsPrincipal $principal,
                 string $metodo,
@@ -544,6 +555,35 @@ class AcompanharTransferenciaNotaFlowsActionTest extends TestCase
 
         $this->assertSame(NotaFlowsTransferenciaEstado::Concluida, $resultado->estado);
         $this->assertSame([], $this->fake->requisicoes());
+    }
+
+    public function test_estado_final_apaga_segredo_de_webhook(): void
+    {
+        $agora = Carbon::parse('2026-12-28 12:00:00');
+        Carbon::setTestNow($agora);
+
+        $venue = $this->criarVenue();
+        $transferencia = $this->criarTransferencia($venue, 'solicitada', [
+            'webhook_habilitado' => true,
+            'webhook_segredo' => 'SEGREDO-FINAL-XYZ',
+        ]);
+        $transferencia->forceFill(['webhook_segredo' => 'SEGREDO-FINAL-XYZ'])->save();
+
+        $this->responderConsulta($transferencia->transferencia_uuid, 'recusada', [
+            'motivo_recusa' => 'outro',
+            'encerrada_em' => $agora->toIso8601String(),
+        ]);
+
+        $resultado = $this->action()->execute($transferencia);
+
+        $this->assertNull($resultado->webhook_segredo);
+        $this->assertNull($resultado->venue_aberta_id);
+
+        $cru = DB::connection('saas')
+            ->table('notaflows_transferencias')
+            ->where('id', $transferencia->id)
+            ->value('webhook_segredo');
+        $this->assertNull($cru);
     }
 
     public function test_transferencia_final_nao_consulta_provedor(): void

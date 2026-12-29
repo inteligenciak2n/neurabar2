@@ -156,7 +156,7 @@ class VenueNotaFlowsControllerTest extends TestCase
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
         $this->assertSame($organizacaoUuid, $vinculo->organizacao_uuid);
         $this->assertSame($segredo, $vinculo->credencial_secret);
-        $this->assertCount(2, $this->fake->requisicoes());
+        $this->assertCount(3, $this->fake->requisicoes());
 
         $cru = DB::connection('saas')->table('notaflows_organizacoes')->where('id', $vinculo->id)->value('credencial_secret');
         $this->assertNotSame($segredo, $cru);

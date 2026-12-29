@@ -4,6 +4,8 @@ namespace Tests\Feature\NotaFlows;
 
 use App\Enums\FiscalNoteEstado;
 use App\Enums\UserRole;
+use App\Models\NotaFlowsOrganizacao;
+use App\Models\Settings\VenueFiscalSettings;
 use App\Models\Tenant\Venue;
 use Illuminate\Support\Str;
 use Tests\Feature\NotaFlows\Concerns\PreparaEmissaoNfce;
@@ -158,6 +160,121 @@ class FiscalNoteDashboardTest extends TestCase
         $this->criarVenueComFiscal(UserRole::Attendant);
 
         $this->get(route('fiscal-note.index'))->assertForbidden();
+    }
+
+    public function test_props_trazem_estados_novos_documentos_e_alerta(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'documento_xml' => true,
+            'documento_pdf' => true,
+            'motivo_provedor' => null,
+            'sincronizacao_expirada_em' => null,
+        ]);
+
+        $settings = VenueFiscalSettings::query()->where('venue_id', $venue->id)->firstOrFail();
+        $settings->forceFill(['certificado_alerta_vencimento_em' => now()])->save();
+        $alertaEsperado = $settings->fresh()->certificado_alerta_vencimento_em->toIso8601String();
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('contagens.autorizada', 1)
+                ->where('contagens.rejeitada', 0)
+                ->where('contagens.denegada', 0)
+                ->where('contagens.cancelada', 0)
+                ->where('contagens.erro', 0)
+                ->where('contagens.em_contingencia', 0)
+                ->where('contagens.indeterminada', 0)
+                ->where('certificadoAlerta', $alertaEsperado)
+                ->where('notas.data.0.acoes.baixar', true)
+                ->where('notas.data.0.acoes.reemitir', false)
+                ->where('notas.data.0.documentos.xml', true)
+                ->where('notas.data.0.documentos.pdf', true));
+    }
+
+    public function test_props_nao_vazam_segredo_nem_url(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Pendente,
+            'referencia' => (string) Str::uuid(),
+        ]);
+
+        $segredo = 'SEGREDO-PROPS-NAO-VAZA-XYZ';
+        $vinculo = NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->firstOrFail();
+        $vinculo->forceFill([
+            'webhook_segredo' => $segredo,
+            'webhook_estado' => 'ativo',
+            'webhook_referencia' => (string) Str::uuid(),
+            'webhook_ultimo_erro_codigo' => null,
+        ])->save();
+
+        $conteudo = (string) $this->get(route('fiscal-note.index'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString($segredo, $conteudo);
+        $this->assertStringNotContainsString('/api/notaflows/webhooks', $conteudo);
+    }
+
+    public function test_filtro_por_estado_autorizada(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 1,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+        ]);
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 2,
+            'estado' => FiscalNoteEstado::Pendente,
+            'referencia' => (string) Str::uuid(),
+        ]);
+
+        $this->get(route('fiscal-note.index', ['estado' => 'autorizada']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('notas.data', 1)
+                ->where('notas.data.0.estado', 'autorizada')
+                ->where('filtro', 'autorizada'));
+    }
+
+    public function test_motivo_do_provedor_chega_como_texto(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+        $motivo = '<script>alert("xss")</script> Rejeição SEFAZ';
+
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'referencia' => (string) Str::uuid(),
+            'motivo_provedor' => $motivo,
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notas.data.0.motivo_provedor', $motivo));
+
+        $vue = (string) file_get_contents(resource_path('js/Pages/FiscalNote/Index.vue'));
+        $this->assertStringNotContainsString('v-html', $vue);
+    }
+
+    public function test_sem_alerta_de_certificado(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+        $this->criarNota($venue, $atendimento, ['estado' => FiscalNoteEstado::Pendente, 'referencia' => (string) Str::uuid()]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('certificadoAlerta', null));
     }
 
     public function test_filtro_invalido_e_ignorado(): void

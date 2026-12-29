@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\FiscalNoteResource;
 use App\Models\Fiscal\FiscalNote;
 use App\Models\Orders\Attendance;
+use App\Models\Settings\VenueFiscalSettings;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,11 +47,14 @@ class DashboardController extends Controller
             $contagens[$estado->value] = (int) ($contagensBrutas[$estado->value] ?? 0);
         }
 
+        $settings = VenueFiscalSettings::query()->where('venue_id', $venueId)->first();
+
         return Inertia::render('FiscalNote/Index', [
             'notas' => FiscalNoteResource::collection($notas),
             'semNota' => $this->semNota($venueId),
             'contagens' => $contagens,
             'filtro' => $filtro,
+            'certificadoAlerta' => $settings?->certificado_alerta_vencimento_em?->toIso8601String(),
         ]);
     }
 

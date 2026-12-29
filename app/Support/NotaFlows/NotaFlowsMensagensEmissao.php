@@ -55,6 +55,11 @@ final class NotaFlowsMensagensEmissao
         'estado_nao_permite_reemissao',
         'nota_ja_existe_no_provedor',
         'modulo_indisponivel',
+        'documento_indisponivel',
+        'documento_resposta_invalida',
+        'documento_temporariamente_indisponivel',
+        'sincronizacao_nao_permitida',
+        'provedor_indisponivel',
     ];
 
     /**
@@ -101,6 +106,11 @@ final class NotaFlowsMensagensEmissao
         'estado_nao_permite_reemissao' => 'This NFC-e cannot be reissued in its current state.',
         'nota_ja_existe_no_provedor' => 'An NFC-e already exists for this order at the fiscal provider.',
         'modulo_indisponivel' => 'The fiscal note module is not active for this venue.',
+        'documento_indisponivel' => 'The NFC-e document is not available.',
+        'documento_resposta_invalida' => 'The fiscal provider returned an unexpected document.',
+        'documento_temporariamente_indisponivel' => 'The document is temporarily unavailable. Please try again later.',
+        'sincronizacao_nao_permitida' => 'This NFC-e cannot be synchronized in its current state.',
+        'provedor_indisponivel' => 'The fiscal provider is unavailable. Please try again later.',
     ];
 
     public static function paraCodigo(string $codigo): string

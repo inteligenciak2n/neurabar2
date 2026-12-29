@@ -87,6 +87,31 @@ class EncerrarVinculoNotaFlowsActionTest extends TestCase
         return "/v1/organizacoes/{$vinculo->organizacao_uuid}/vinculo";
     }
 
+    public function test_encerrar_limpa_webhook_local(): void
+    {
+        $segredoWebhook = 'SEGREDO-WEBHOOK-LIMPAR-XYZ';
+        $venue = Venue::factory()->create();
+        $vinculo = NotaFlowsOrganizacao::factory()->ativo()->comWebhookAtivo($segredoWebhook)->create([
+            'venue_id' => $venue->id,
+            'proxima_sincronizacao_em' => now()->addMinute(),
+        ]);
+
+        $this->fake->responder('DELETE', $this->caminhoVinculo($vinculo), new NotaFlowsResposta(204, []));
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertNull($resultado->webhook_segredo);
+        $this->assertNull($resultado->webhook_referencia);
+        $this->assertSame('ausente', $resultado->webhook_estado->value);
+        $this->assertNull($resultado->proxima_sincronizacao_em);
+
+        $cru = DB::connection('saas')->table('notaflows_organizacoes')->where('id', $vinculo->id)->first();
+        $this->assertNull($cru->webhook_segredo);
+        $this->assertNull($cru->webhook_referencia);
+        $this->assertSame('ausente', $cru->webhook_estado);
+        $this->assertNull($cru->proxima_sincronizacao_em);
+    }
+
     public function test_encerrar_apaga_credencial_e_marca_encerrado(): void
     {
         $segredo = 'SEGREDO-ENCERRAR-APAGAR-XYZ';

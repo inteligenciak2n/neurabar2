@@ -70,6 +70,180 @@ final class NotaFlowsClient implements NotaFlowsContract
         );
     }
 
+    public function baixar(
+        NotaFlowsPrincipal $principal,
+        string $caminho,
+        array $tiposAceitos,
+        int $maxBytes,
+    ): NotaFlowsArquivo {
+        NotaFlowsValidadorRequisicao::validar('GET', $caminho);
+
+        $url = $this->montarUrl($caminho, []);
+        $token = $this->tokenManager->token($principal);
+        $hostOriginal = parse_url($url, PHP_URL_HOST);
+        $origem = $hostOriginal !== null ? strtolower((string) $hostOriginal) : '';
+
+        $tipos = array_values(array_map(
+            static fn ($tipo): string => strtolower(trim((string) $tipo)),
+            $tiposAceitos,
+        ));
+
+        $maxRedirects = max(0, (int) config('notaflows.documentos.max_redirects', 2));
+        $renovou401 = false;
+        $redirects = 0;
+
+        while (true) {
+            $cabecalhos = ['User-Agent' => NotaFlowsCabecalhos::userAgent()];
+
+            $hostAtual = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
+
+            if ($hostAtual === $origem && $token !== null) {
+                $cabecalhos['Authorization'] = 'Bearer '.$token;
+            }
+
+            if ($tipos !== []) {
+                $cabecalhos['Accept'] = implode(', ', $tipos);
+            }
+
+            $inicio = microtime(true);
+
+            try {
+                $response = Http::timeout((int) config('notaflows.timeout_segundos', 30))
+                    ->connectTimeout((int) config('notaflows.connect_timeout_segundos', 5))
+                    ->withHeaders($cabecalhos)
+                    ->withoutRedirecting()
+                    ->get($url);
+            } catch (ConnectionException) {
+                $this->logTentativa('GET', $caminho, null, $this->duracaoMs($inicio), 1, 'conexao', $principal->rotulo());
+
+                throw new NotaFlowsConexaoException(
+                    'NotaFlows conexao: falha de conexão com a API.',
+                    null,
+                    'conexao',
+                    'conexao',
+                );
+            }
+
+            $status = $response->status();
+
+            if (in_array($status, [301, 302, 303, 307, 308], true)) {
+                if ($redirects >= $maxRedirects) {
+                    throw new NotaFlowsProtocoloException(
+                        'NotaFlows documento_resposta_invalida: redirects excederam o limite.',
+                        $status,
+                        'documento_resposta_invalida',
+                        'documento_resposta_invalida',
+                    );
+                }
+
+                $location = $response->header('Location');
+                $location = is_array($location) ? ($location[0] ?? '') : (string) $location;
+
+                $proxima = $this->resolverRedirect($url, trim($location));
+
+                if ($proxima === null) {
+                    throw new NotaFlowsProtocoloException(
+                        'NotaFlows documento_resposta_invalida: redirect inválido ou não https.',
+                        $status,
+                        'documento_resposta_invalida',
+                        'documento_resposta_invalida',
+                    );
+                }
+
+                $url = $proxima;
+                $redirects++;
+
+                continue;
+            }
+
+            if ($status >= 200 && $status < 300) {
+                $contentTypeBruto = $response->header('Content-Type');
+                $contentType = strtolower(trim(explode(';', (string) $contentTypeBruto)[0] ?? ''));
+
+                if ($tipos !== [] && ! in_array($contentType, $tipos, true)) {
+                    throw new NotaFlowsProtocoloException(
+                        'NotaFlows documento_resposta_invalida: Content-Type inesperado.',
+                        $status,
+                        'documento_resposta_invalida',
+                        'documento_resposta_invalida',
+                    );
+                }
+
+                $corpo = $response->body();
+
+                if (strlen($corpo) > $maxBytes) {
+                    throw new NotaFlowsProtocoloException(
+                        'NotaFlows documento_resposta_invalida: documento excede o limite de tamanho.',
+                        $status,
+                        'documento_resposta_invalida',
+                        'documento_resposta_invalida',
+                    );
+                }
+
+                $this->logTentativa('GET', $caminho, $status, $this->duracaoMs($inicio), 1, null, $principal->rotulo());
+
+                return new NotaFlowsArquivo($corpo, $contentType);
+            }
+
+            $excecao = NotaFlowsProblema::deResposta($response);
+            $this->logTentativa('GET', $caminho, $status, $this->duracaoMs($inicio), 1, $excecao->codigo(), $principal->rotulo());
+
+            if ($status === 401 && ! $renovou401) {
+                $renovou401 = true;
+                $this->tokenManager->invalidar($principal);
+                $token = $this->tokenManager->token($principal);
+
+                continue;
+            }
+
+            throw $excecao;
+        }
+    }
+
+    /**
+     * Resolve o destino de um redirect; só aceita https absoluto/relativo no mesmo esquema.
+     */
+    private function resolverRedirect(string $urlAtual, string $location): ?string
+    {
+        if ($location === '' || str_contains($location, "\n") || str_contains($location, "\r")) {
+            return null;
+        }
+
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $location) === 1) {
+            $esquema = strtolower((string) parse_url($location, PHP_URL_SCHEME));
+
+            if ($esquema !== 'https' || parse_url($location, PHP_URL_HOST) === null) {
+                return null;
+            }
+
+            return $location;
+        }
+
+        if (str_starts_with($location, '//')) {
+            return null;
+        }
+
+        $partes = parse_url($urlAtual);
+
+        if (! is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || ! isset($partes['host'])) {
+            return null;
+        }
+
+        $base = $partes['scheme'].'://'.$partes['host'];
+
+        if (isset($partes['port'])) {
+            $base .= ':'.$partes['port'];
+        }
+
+        if (str_starts_with($location, '/')) {
+            return $base.$location;
+        }
+
+        $diretorio = rtrim(dirname((string) ($partes['path'] ?? '/')), '/');
+
+        return $base.$diretorio.'/'.$location;
+    }
+
     /**
      * @param  array<string, mixed>  $corpo
      * @param  array<string, mixed>  $consulta

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\NotaFlowsVinculoEstado;
+use App\Enums\NotaFlowsWebhookEstado;
 use App\Models\NotaFlowsOrganizacao;
 use App\Models\Tenant\Venue;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -61,6 +62,17 @@ class NotaFlowsOrganizacaoFactory extends Factory
             'credencial_client_id' => (string) Str::uuid(),
             'credencial_secret' => Str::random(40),
             'provisionado_em' => now(),
+        ]);
+    }
+
+    public function comWebhookAtivo(string $segredo): static
+    {
+        return $this->state(fn (): array => [
+            'webhook_referencia' => (string) Str::uuid(),
+            'webhook_segredo' => $segredo,
+            'webhook_estado' => NotaFlowsWebhookEstado::Ativo,
+            'webhook_tentativa' => 1,
+            'webhook_registrado_em' => now(),
         ]);
     }
 

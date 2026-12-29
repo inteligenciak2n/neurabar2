@@ -86,27 +86,45 @@ class FiscalNoteModelTest extends TestCase
         $this->assertSame([$notaA->id], $ids);
     }
 
-    public function test_estado_viva_cobre_os_cinco_estados(): void
+    public function test_estado_viva_cobre_os_estados_vivos(): void
     {
-        $vivos = [
-            FiscalNoteEstado::Aguardando,
-            FiscalNoteEstado::Enviando,
-            FiscalNoteEstado::Pendente,
-            FiscalNoteEstado::BloqueadaProvedor,
-            FiscalNoteEstado::Falhou,
+        $naoVivos = [
+            FiscalNoteEstado::Rejeitada,
+            FiscalNoteEstado::Recusada,
+            FiscalNoteEstado::Bloqueada,
         ];
 
         foreach (FiscalNoteEstado::cases() as $estado) {
             $this->assertSame(
-                in_array($estado, $vivos, true),
+                ! in_array($estado, $naoVivos, true),
                 $estado->viva(),
                 "viva() errado para {$estado->value}",
             );
         }
+    }
 
-        $this->assertTrue(FiscalNoteEstado::Pendente->terminalNestaFase());
+    public function test_terminal_nesta_fase(): void
+    {
+        $this->assertFalse(FiscalNoteEstado::Pendente->terminalNestaFase());
         $this->assertTrue(FiscalNoteEstado::Recusada->terminalNestaFase());
         $this->assertTrue(FiscalNoteEstado::Bloqueada->terminalNestaFase());
         $this->assertFalse(FiscalNoteEstado::Falhou->terminalNestaFase());
+
+        foreach ([
+            FiscalNoteEstado::Autorizada,
+            FiscalNoteEstado::Rejeitada,
+            FiscalNoteEstado::Denegada,
+            FiscalNoteEstado::Cancelada,
+            FiscalNoteEstado::Erro,
+        ] as $estado) {
+            $this->assertTrue($estado->terminalNestaFase(), 'terminalNestaFase esperado true para '.$estado->value);
+        }
+
+        foreach ([
+            FiscalNoteEstado::EmContingencia,
+            FiscalNoteEstado::Indeterminada,
+        ] as $estado) {
+            $this->assertFalse($estado->terminalNestaFase());
+        }
     }
 }

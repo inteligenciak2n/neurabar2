@@ -22,6 +22,11 @@ final class EmissaoNfceNaoPermitidaException extends RuntimeException
         'estado_nao_permite_reenvio',
         'estado_nao_permite_reemissao',
         'nota_ja_existe_no_provedor',
+        'sincronizacao_nao_permitida',
+        'provedor_indisponivel',
+        'documento_indisponivel',
+        'documento_resposta_invalida',
+        'documento_temporariamente_indisponivel',
     ];
 
     public function __construct(private readonly string $codigo)

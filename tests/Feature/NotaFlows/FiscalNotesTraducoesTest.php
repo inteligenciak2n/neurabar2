@@ -12,6 +12,41 @@ use Tests\TestCase;
  */
 class FiscalNotesTraducoesTest extends TestCase
 {
+    public function test_todos_os_estados_tem_traducao(): void
+    {
+        $chaves = [
+            'Authorized',
+            'Rejected by SEFAZ',
+            'Denied',
+            'Cancelled',
+            'Error',
+            'In contingency',
+            'Indeterminate',
+            'Number',
+            'Access key',
+            'Provider reason',
+            'Update',
+            'Download XML',
+            'Download PDF',
+            'Synchronization expired',
+            'Digital certificate expiring',
+            'Go to fiscal settings',
+        ];
+
+        foreach (['en', 'es', 'pt'] as $locale) {
+            $conteudo = json_decode(
+                (string) file_get_contents(resource_path("translations/{$locale}/FiscalNotes.json")),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+
+            foreach ($chaves as $chave) {
+                $this->assertArrayHasKey($chave, $conteudo, "Chave ausente em {$locale}: {$chave}");
+                $this->assertNotSame('', trim((string) $conteudo[$chave]));
+            }
+        }
+    }
+
     public function test_todos_os_codigos_tem_traducao_em_en_es_pt(): void
     {
         $arquivos = [];

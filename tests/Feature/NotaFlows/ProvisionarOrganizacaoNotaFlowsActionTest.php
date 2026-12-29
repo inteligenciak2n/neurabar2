@@ -16,6 +16,7 @@ use App\Models\NotaFlowsOrganizacao;
 use App\Models\Tenant\Venue;
 use App\Models\User;
 use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsArquivo;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
 use App\Services\NotaFlows\NotaFlowsResposta;
 use Illuminate\Database\QueryException;
@@ -172,7 +173,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame($segredo, Crypt::decryptString($cru->credencial_secret));
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(2, $requisicoes);
+        $this->assertCount(3, $requisicoes);
 
         $this->assertSame('revendedor', $requisicoes[0]['principal']);
         $this->assertSame('POST', $requisicoes[0]['metodo']);
@@ -222,7 +223,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
 
         $this->assertSame($primeiro->id, $segundo->id);
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $segundo->estado);
-        $this->assertCount(2, $this->fake->requisicoes());
+        $this->assertCount(3, $this->fake->requisicoes());
         $this->assertSame(1, NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->count());
     }
 
@@ -242,7 +243,9 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame([
             'neurabar:org:'.$venue->id,
             'neurabar:cred:'.$venue->id.':1',
-        ], $chaves);
+        ], array_slice($chaves, 0, 2));
+        $this->assertCount(3, $chaves);
+        $this->assertStringStartsWith('neurabar:webhook:', (string) $chaves[2]);
 
         foreach ($chaves as $chave) {
             $this->assertMatchesRegularExpression('/^[A-Za-z0-9._:-]{8,128}$/', $chave);
@@ -284,7 +287,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(3, $requisicoes);
+        $this->assertCount(4, $requisicoes);
         $this->assertSame($requisicoes[0]['chaveIdempotencia'], $requisicoes[1]['chaveIdempotencia']);
         $this->assertSame($requisicoes[0]['corpo'], $requisicoes[1]['corpo']);
         $this->assertSame('Bar Teste', $requisicoes[1]['corpo']['nome']);
@@ -341,7 +344,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(3, $requisicoes);
+        $this->assertCount(4, $requisicoes);
         $this->assertSame('/v1/organizacoes', $requisicoes[0]['caminho']);
         $this->assertSame("/v1/organizacoes/{$organizacaoUuid}/credenciais", $requisicoes[1]['caminho']);
         $this->assertSame("/v1/organizacoes/{$organizacaoUuid}/credenciais", $requisicoes[2]['caminho']);
@@ -395,7 +398,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertNull($vinculo->ultimo_erro_codigo);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(3, $requisicoes);
+        $this->assertCount(4, $requisicoes);
         $this->assertSame('POST', $requisicoes[0]['metodo']);
         $this->assertSame('GET', $requisicoes[1]['metodo']);
         $this->assertSame("/v1/organizacoes/{$organizacaoUuid}/credenciais", $requisicoes[1]['caminho']);
@@ -447,7 +450,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
 
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
         $this->assertSame($segredo, $vinculo->credencial_secret);
-        $this->assertCount(3, $this->fake->requisicoes());
+        $this->assertCount(4, $this->fake->requisicoes());
     }
 
     public function test_409_chave_idempotencia_reutilizada_incrementa_tentativa_e_reenvia(): void
@@ -487,7 +490,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertNull($linha->ultimo_erro_codigo);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(2, $requisicoes);
+        $this->assertCount(3, $requisicoes);
         $this->assertSame($caminho, $requisicoes[0]['caminho']);
         $this->assertSame($caminho, $requisicoes[1]['caminho']);
         $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[0]['chaveIdempotencia']);
@@ -582,7 +585,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertSame(NotaFlowsVinculoEstado::Ativo, $vinculo->estado);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(3, $requisicoes);
+        $this->assertCount(4, $requisicoes);
         $this->assertSame('neurabar:cred:'.$venue->id.':1', $requisicoes[0]['chaveIdempotencia']);
         $this->assertSame('neurabar:cred:'.$venue->id.':2', $requisicoes[2]['chaveIdempotencia']);
     }
@@ -661,7 +664,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
         $this->assertNotSame($segredoOriginal, $recuperado->credencial_secret);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(4, $requisicoes);
+        $this->assertCount(5, $requisicoes);
         $this->assertSame($requisicoes[0]['chaveIdempotencia'], $requisicoes[1]['chaveIdempotencia']);
         $this->assertSame('POST', $requisicoes[1]['metodo']);
         $this->assertSame('GET', $requisicoes[2]['metodo']);
@@ -751,6 +754,15 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
                 return $this->interno->listarOrganizacoesDoRevendedor();
             }
 
+            public function baixar(
+                NotaFlowsPrincipal $principal,
+                string $caminho,
+                array $tiposAceitos,
+                int $maxBytes,
+            ): NotaFlowsArquivo {
+                return $this->interno->baixar($principal, $caminho, $tiposAceitos, $maxBytes);
+            }
+
             public function enviar(
                 NotaFlowsPrincipal $principal,
                 string $metodo,
@@ -771,7 +783,7 @@ class ProvisionarOrganizacaoNotaFlowsActionTest extends TestCase
 
         $this->action()->execute($venue);
 
-        $this->assertCount(2, $decorador->niveis);
+        $this->assertCount(3, $decorador->niveis);
 
         foreach ($decorador->niveis as $nivel) {
             $this->assertSame($nivelBase, $nivel);

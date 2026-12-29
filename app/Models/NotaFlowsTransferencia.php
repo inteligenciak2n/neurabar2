@@ -44,6 +44,11 @@ class NotaFlowsTransferencia extends Model
         'falhas_consecutivas',
         'ultima_consulta_em',
         'proxima_consulta_em',
+        'webhook_habilitado',
+    ];
+
+    protected $hidden = [
+        'webhook_segredo',
     ];
 
     protected function casts(): array
@@ -59,6 +64,8 @@ class NotaFlowsTransferencia extends Model
             'retomada_em' => 'datetime',
             'ultima_consulta_em' => 'datetime',
             'proxima_consulta_em' => 'datetime',
+            'webhook_habilitado' => 'boolean',
+            'webhook_segredo' => 'encrypted',
         ];
     }
 

@@ -15,6 +15,7 @@ use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Exceptions\NotaFlows\NotaFlowsServidorException;
 use App\Exceptions\NotaFlows\NotaFlowsValidacaoException;
 use App\Models\Fiscal\FiscalNote;
+use App\Models\NotaFlowsOrganizacao;
 use App\Models\Orders\Attendance;
 use App\Models\Orders\OrderItem;
 use App\Models\Settings\VenueFiscalSettings;
@@ -185,6 +186,10 @@ final class EmitirNfceAction
             throw $e;
         }
 
+        $proximaSincronizacao = ($nota->enviada_em ?? now())
+            ->copy()
+            ->addSeconds((int) config('notaflows.sincronizacao.primeira_consulta', 120));
+
         $nota->forceFill([
             'estado' => FiscalNoteEstado::Pendente,
             'referencia' => $resposta['referencia'],
@@ -192,7 +197,19 @@ final class EmitirNfceAction
             'status_provedor' => $resposta['status'],
             'motivo_codigo' => null,
             'motivo_detalhe' => null,
+            'proxima_sincronizacao_em' => $proximaSincronizacao,
+            'tentativas_sync' => 0,
+            'sincronizacao_expirada_em' => null,
+            'sincronizacao_erro_codigo' => null,
         ])->save();
+
+        NotaFlowsOrganizacao::query()
+            ->where('venue_id', $nota->venue_id)
+            ->where(function ($query) use ($proximaSincronizacao): void {
+                $query->whereNull('proxima_sincronizacao_em')
+                    ->orWhere('proxima_sincronizacao_em', '>', $proximaSincronizacao);
+            })
+            ->update(['proxima_sincronizacao_em' => $proximaSincronizacao]);
 
         $this->logEmissao('enviada', $nota, null, null);
     }

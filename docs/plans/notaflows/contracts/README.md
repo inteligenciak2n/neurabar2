@@ -10,7 +10,6 @@ Arquivos obtidos de `https://api.nota-flows.com/docs/openapi/` em 2026-12-28:
 | `v1-revendedor.yaml` (https://api.nota-flows.com/docs/openapi/v1-revendedor.yaml) | 2.1.0 | `6fab16b9fe4b41946bc0e6e7139a27ec12d672332c541a799c12f5d47ff7672c` |
 
 `v1-admin.yaml` não é consumido pelo Neurabar e não é pinado.
-
 ## Principais OAuth2 (client_credentials)
 - **revendedor** — credencial da config (`NOTA_FLOWS_CLIENT_ID_REVENDEDOR` / `NOTA_FLOWS_CLIENT_SECRET_REVENDEDOR`); provisiona, transfere e reconcilia organizações.
 - **delegado** — credencial delegada de um venue (`NotaFlowsPrincipal::delegado()`); a fase-2 a persiste criptografada e a decripta para uso.
@@ -25,14 +24,17 @@ Arquivos obtidos de `https://api.nota-flows.com/docs/openapi/` em 2026-12-28:
 
 Premissa (D-5): resposta de `POST .../credenciais` é `RespostaGenerica` (`{dados: object}`); `client_id`, `client_secret` e `segredo_disponivel` aceitos em `dados.*` ou raiz; confirmar no smoke.
 
+## Rotas da fase-6 (webhooks, consulta e download)
+- `POST /v1/webhooks` (Idempotency-Key; 201 com `segredo_assinatura` 1×; replay 200 sem segredo), `GET /v1/webhooks`, `POST /v1/webhooks/{ref}/desativar|testar` (nunca `reativar`); entrega HMAC `X-Notaflows-Assinatura: t=<unix>,v1=<hex>` sobre `t.'.'.corpo`, at-least-once, dedup por `referencia`.
+- `GET /v1/nfce/{ref}` (fonte autoritativa) e `GET /v1/nfce/{ref}/xml|pdf` (200 binário `application/xml`/`application/pdf`; proxy segue até 2 redirects https sem repassar `Authorization`).
+- Premissa P1 do corpo (a confirmar no smoke): JSON objeto com `referencia` em `referencia`/`dados.referencia` (UUID) e evento em `evento`/`tipo`/`event`; o corpo só dispara, o estado vem do GET. Como validar P1: `notaflows:smoke-webhook <venue> --registrar --testar` imprime `evento`, `referencia` e chaves (nunca valores) e falha com exit ≠ 0.
+
 ## Rotas da fase-9 (transferência)
-- `POST /v1/transferencias` (Idempotency-Key obrigatória; corpo `{documento, escopos}`; **sem** `webhook_url` — RD17/D6; `segredo_assinatura` ignorado)
-- `GET /v1/transferencias/{uuid}` (`estado`, `motivo_recusa`, `expira_em`, `criada_em`, `encerrada_em`)
-- `GET /v1/transferencias` (filtros `estado`/`apos_id`; `proximo_apos_id`)
+- `POST /v1/transferencias` (Idempotency-Key obrigatória; corpo `{documento, escopos}` + `webhook_url` https quando habilitado; `segredo_assinatura` 1× no 202 gravado criptografado; replay sem segredo)
+- `GET /v1/transferencias/{uuid}` (`estado`, `motivo_recusa`, `expira_em`, `criada_em`, `encerrada_em`); `GET /v1/transferencias` (filtros `estado`/`apos_id`)
 - `Transferencia` usada: `uuid`, `estado` (solicitada/consentida/aprovada/recusada/expirada/cancelada/em_arbitragem/concluida), `documento`, `escopos`, `motivo_recusa`, `expira_em`, `criada_em`, `encerrada_em`; sem `organizacao_uuid`.
 - `OrganizacaoDoRevendedor` usada: `uuid`, `documento` (nullable), `estado` (`ativa` para casar a org transferida).
 
 ## Como atualizar o contrato
 1. Ler changelog e baixar os YAML de `/docs/openapi/`; conferir `info.version` de cada spec (integrador e representante podem divergir).
-2. Atualizar `v1.yaml`, `v1-revendedor.yaml`, `SHA256SUMS` e este README (não editar YAML à mão); rodar `NotaFlowsContratoPinadoTest`.
-3. Revisar `NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA`, `NotaFlowsProblema` e `NotaFlowsClient`.
+2. Atualizar `v1.yaml`, `v1-revendedor.yaml`, `SHA256SUMS` e este README (não editar YAML à mão); rodar `NotaFlowsContratoPinadoTest` e revisar `NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA`, `NotaFlowsProblema` e `NotaFlowsClient`.

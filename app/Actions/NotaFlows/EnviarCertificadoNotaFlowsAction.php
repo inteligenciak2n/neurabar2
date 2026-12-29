@@ -91,6 +91,7 @@ final class EnviarCertificadoNotaFlowsAction
                 'certificado_titular_cnpj' => $titularCnpj,
                 'certificado_valido_ate' => $validoAte,
                 'certificado_enviado_em' => now(),
+                'certificado_alerta_vencimento_em' => null,
             ])->save();
 
             AuditLogger::record('notaflows.fiscal.certificado_enviado', $settings, null, [

@@ -71,6 +71,7 @@ class VenueFiscalController extends Controller
                 && is_string($settings->emitente_referencia)
                 && $settings->emitente_referencia !== '',
             'certificado_valido_ate' => $settings?->certificado_valido_ate?->toDateString(),
+            'certificadoAlerta' => $settings?->certificado_alerta_vencimento_em?->toIso8601String(),
             'csc_configurado' => $settings !== null && $settings->csc_configurado_em !== null,
             'situacao' => $situacaoAction->execute($venue),
             'vinculo_operavel' => $vinculo !== null && $vinculo->estado->operavel(),

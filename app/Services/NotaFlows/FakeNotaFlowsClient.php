@@ -5,6 +5,7 @@ namespace App\Services\NotaFlows;
 use App\Contracts\NotaFlows\NotaFlowsContract;
 use App\Exceptions\NotaFlows\NotaFlowsConflitoException;
 use App\Exceptions\NotaFlows\NotaFlowsException;
+use App\Exceptions\NotaFlows\NotaFlowsProtocoloException;
 use RuntimeException;
 
 /**
@@ -32,6 +33,11 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
     private array $idempotencia = [];
 
     /**
+     * @var array<string, list<NotaFlowsArquivo|NotaFlowsException>>
+     */
+    private array $arquivos = [];
+
+    /**
      * Últimas partes multipart recebidas (fora de `requisicoes()` para nunca
      * expor conteúdo sensível em serialização de rastreio).
      *
@@ -44,6 +50,67 @@ final class FakeNotaFlowsClient implements NotaFlowsContract
         $this->respostas[$this->chaveResposta($metodo, $caminho)][] = $resultado;
 
         return $this;
+    }
+
+    public function responderArquivo(string $caminho, NotaFlowsArquivo|NotaFlowsException $resultado): self
+    {
+        $this->arquivos[$caminho][] = $resultado;
+
+        return $this;
+    }
+
+    public function baixar(
+        NotaFlowsPrincipal $principal,
+        string $caminho,
+        array $tiposAceitos,
+        int $maxBytes,
+    ): NotaFlowsArquivo {
+        NotaFlowsValidadorRequisicao::validar('GET', $caminho);
+
+        $this->registrarRequisicao($principal->rotulo(), 'GET', $caminho, [], null, [], false);
+
+        $resultado = ! empty($this->arquivos[$caminho])
+            ? array_shift($this->arquivos[$caminho])
+            : null;
+
+        if ($resultado === null) {
+            throw new NotaFlowsException(
+                sprintf('FakeNotaFlows: nenhum arquivo programado para GET %s.', $caminho),
+                null,
+                'fake_sem_resposta',
+                'fake_sem_resposta',
+            );
+        }
+
+        if ($resultado instanceof NotaFlowsException) {
+            throw $resultado;
+        }
+
+        $tipos = array_values(array_map(
+            static fn ($tipo): string => strtolower(trim((string) $tipo)),
+            $tiposAceitos,
+        ));
+        $contentType = strtolower(trim(explode(';', $resultado->contentType)[0] ?? ''));
+
+        if ($tipos !== [] && ! in_array($contentType, $tipos, true)) {
+            throw new NotaFlowsProtocoloException(
+                'NotaFlows documento_resposta_invalida: Content-Type inesperado.',
+                200,
+                'documento_resposta_invalida',
+                'documento_resposta_invalida',
+            );
+        }
+
+        if (strlen($resultado->conteudo) > $maxBytes) {
+            throw new NotaFlowsProtocoloException(
+                'NotaFlows documento_resposta_invalida: documento excede o limite de tamanho.',
+                200,
+                'documento_resposta_invalida',
+                'documento_resposta_invalida',
+            );
+        }
+
+        return new NotaFlowsArquivo($resultado->conteudo, $contentType);
     }
 
     public function status(): array

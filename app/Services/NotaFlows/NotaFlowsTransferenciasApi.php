@@ -21,9 +21,9 @@ final class NotaFlowsTransferenciasApi
 
     /**
      * @param  list<string>  $escopos
-     * @return array{uuid: string, estado: string, motivo_recusa: ?string, expira_em: ?string, criada_em: ?string, encerrada_em: ?string}
+     * @return array{uuid: string, estado: string, motivo_recusa: ?string, expira_em: ?string, criada_em: ?string, encerrada_em: ?string, segredo_assinatura: ?string}
      */
-    public function solicitar(string $chave, string $documento, array $escopos): array
+    public function solicitar(string $chave, string $documento, array $escopos, ?string $webhookUrl = null): array
     {
         if (preg_match('/^\d{14}$/', $documento) !== 1) {
             throw new NotaFlowsRequisicaoInvalidaException(
@@ -34,18 +34,41 @@ final class NotaFlowsTransferenciasApi
             );
         }
 
+        $corpo = [
+            'documento' => $documento,
+            'escopos' => array_values(array_map(static fn ($escopo): string => (string) $escopo, $escopos)),
+        ];
+
+        if ($webhookUrl !== null) {
+            if (! str_starts_with($webhookUrl, 'https://')) {
+                throw new NotaFlowsRequisicaoInvalidaException(
+                    'NotaFlows webhook_url_invalida: webhook_url deve usar https.',
+                    null,
+                    'webhook_url_invalida',
+                    'webhook_url_invalida',
+                );
+            }
+
+            $corpo['webhook_url'] = $webhookUrl;
+        }
+
         $resposta = $this->cliente->enviar(
             NotaFlowsPrincipal::revendedor(),
             'POST',
             '/v1/transferencias',
-            [
-                'documento' => $documento,
-                'escopos' => array_values(array_map(static fn ($escopo): string => (string) $escopo, $escopos)),
-            ],
+            $corpo,
             $chave,
         );
 
-        return $this->normalizarTransferencia($this->recurso($resposta), $resposta);
+        $recurso = $this->recurso($resposta);
+        $normalizada = $this->normalizarTransferencia($recurso, $resposta);
+        $candidato = $resposta->json()['segredo_assinatura'] ?? $recurso['segredo_assinatura'] ?? null;
+        $segredo = ($resposta->status() === 200 || $resposta->ehReplayIdempotente())
+            ? null
+            : (is_string($candidato) && trim($candidato) !== '' ? $candidato : null);
+        $normalizada['segredo_assinatura'] = $segredo;
+
+        return $normalizada;
     }
 
     /**

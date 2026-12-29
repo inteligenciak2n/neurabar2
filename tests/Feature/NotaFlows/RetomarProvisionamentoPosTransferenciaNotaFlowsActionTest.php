@@ -152,7 +152,7 @@ class RetomarProvisionamentoPosTransferenciaNotaFlowsActionTest extends TestCase
         $this->assertNull($transferencia->ultimo_erro_codigo);
 
         $requisicoes = $this->fake->requisicoes();
-        $this->assertCount(2, $requisicoes);
+        $this->assertCount(3, $requisicoes);
         $this->assertSame('GET', $requisicoes[0]['metodo']);
         $this->assertSame('/v1/revendedor/organizacoes', $requisicoes[0]['caminho']);
         $this->assertSame('POST', $requisicoes[1]['metodo']);
@@ -366,7 +366,7 @@ class RetomarProvisionamentoPosTransferenciaNotaFlowsActionTest extends TestCase
         $this->assertSame($clientId, $vinculo->credencial_client_id);
         $this->assertSame($segredo, $vinculo->credencial_secret);
         $this->assertNotNull($transferencia->fresh()->retomada_em);
-        $this->assertCount(4, $this->fake->requisicoes());
+        $this->assertCount(5, $this->fake->requisicoes());
     }
 
     public function test_falha_na_credencial_permite_retentar(): void

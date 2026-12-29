@@ -203,6 +203,7 @@ final class AcompanharTransferenciaNotaFlowsAction
             'falhas_consecutivas' => 0,
             'ultimo_erro_codigo' => null,
             'venue_aberta_id' => $final ? null : $transferencia->venue_aberta_id,
+            'webhook_segredo' => $final ? null : $transferencia->webhook_segredo,
         ])->save();
         $transferencia->refresh();
 
@@ -221,6 +222,10 @@ final class AcompanharTransferenciaNotaFlowsAction
     {
         try {
             $this->retomar->execute($transferencia);
+
+            if ($transferencia->fresh()->webhook_segredo !== null) {
+                $transferencia->forceFill(['webhook_segredo' => null])->save();
+            }
         } catch (NotaFlowsProvisionamentoException|NotaFlowsException $e) {
             $codigo = $e->codigo() ?? 'erro_desconhecido';
 

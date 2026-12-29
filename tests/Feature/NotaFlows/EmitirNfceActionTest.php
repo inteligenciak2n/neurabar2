@@ -12,14 +12,17 @@ use App\Exceptions\NotaFlows\NotaFlowsValidacaoException;
 use App\Jobs\NotaFlows\EmitirNfceJob;
 use App\Models\Fiscal\FiscalNote;
 use App\Models\Menu\Product;
+use App\Models\NotaFlowsOrganizacao;
 use App\Models\Orders\Attendance;
 use App\Models\Orders\OrderItem;
 use App\Models\Tenant\Venue;
 use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsArquivo;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
 use App\Services\NotaFlows\NotaFlowsResposta;
 use App\Support\NotaFlows\ExecutarNoContextoDoVenue;
 use Illuminate\Log\Logger;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Monolog\Handler\TestHandler;
@@ -89,6 +92,30 @@ class EmitirNfceActionTest extends TestCase
             sprintf('%s:%s:1', $ctx['venue']->id, $ctx['attendance']->id),
             $requisicoes[0]['chaveIdempotencia'],
         );
+    }
+
+    public function test_emissao_define_dica_de_sincronizacao(): void
+    {
+        $ctx = $this->preparar();
+        $referencia = (string) Str::uuid();
+        $this->fake->responder('POST', '/v1/nfce', $this->respostaNfcePendente($referencia));
+
+        $agora = Carbon::parse('2026-12-29 09:00:00');
+        Carbon::setTestNow($agora);
+
+        try {
+            EmitirNfceJob::dispatch($ctx['venue']->id, $ctx['nota']->id);
+
+            $nota = $ctx['nota']->fresh();
+            $this->assertNotNull($nota->proxima_sincronizacao_em);
+            $this->assertTrue($nota->proxima_sincronizacao_em->equalTo($nota->enviada_em->copy()->addSeconds(120)));
+
+            $vinculo = NotaFlowsOrganizacao::query()->where('venue_id', $ctx['venue']->id)->firstOrFail();
+            $this->assertNotNull($vinculo->proxima_sincronizacao_em);
+            $this->assertTrue($vinculo->proxima_sincronizacao_em->equalTo($nota->proxima_sincronizacao_em));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_snapshot_gravado_uma_vez(): void
@@ -206,6 +233,15 @@ class EmitirNfceActionTest extends TestCase
             public function listarOrganizacoesDoRevendedor(): array
             {
                 return $this->destino->listarOrganizacoesDoRevendedor();
+            }
+
+            public function baixar(
+                NotaFlowsPrincipal $principal,
+                string $caminho,
+                array $tiposAceitos,
+                int $maxBytes,
+            ): NotaFlowsArquivo {
+                return $this->destino->baixar($principal, $caminho, $tiposAceitos, $maxBytes);
             }
 
             public function enviar(

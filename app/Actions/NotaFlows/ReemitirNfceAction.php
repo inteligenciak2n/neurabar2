@@ -54,7 +54,8 @@ final class ReemitirNfceAction
                 throw new EmissaoNfceNaoPermitidaException('estado_nao_permite_reemissao');
             }
 
-            if ($notas->contains(static fn (FiscalNote $existente): bool => $existente->referencia !== null)) {
+            if ($notas->contains(static fn (FiscalNote $existente): bool => $existente->referencia !== null
+                && $existente->estado !== FiscalNoteEstado::Rejeitada)) {
                 throw new EmissaoNfceNaoPermitidaException('nota_ja_existe_no_provedor');
             }
 

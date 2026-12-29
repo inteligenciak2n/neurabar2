@@ -131,6 +131,8 @@ final class IniciarTransferenciaNotaFlowsAction
         $escopos = $this->escoposDoVinculo();
 
         try {
+            $webhookHabilitado = trim((string) config('notaflows.webhook.base_url')) !== '';
+
             return DB::connection('saas')->transaction(static fn (): NotaFlowsTransferencia => NotaFlowsTransferencia::query()->create([
                 'venue_id' => $venue->id,
                 'venue_aberta_id' => $venue->id,
@@ -140,6 +142,7 @@ final class IniciarTransferenciaNotaFlowsAction
                 'estado' => NotaFlowsTransferenciaEstado::Pendente,
                 'escopos' => $escopos,
                 'falhas_consecutivas' => 0,
+                'webhook_habilitado' => $webhookHabilitado,
             ]));
         } catch (UniqueConstraintViolationException) {
             return null;
@@ -156,11 +159,14 @@ final class IniciarTransferenciaNotaFlowsAction
         $chaveTrocada = false;
 
         while (true) {
+            $webhookUrl = $this->webhookUrlDa($transferencia);
+
             try {
                 $resultado = $this->api->solicitar(
                     $transferencia->chave_idempotencia,
                     $transferencia->documento,
                     $this->escoposDa($transferencia),
+                    $webhookUrl,
                 );
 
                 return $this->persistirAceite($venue, $transferencia, $resultado);
@@ -247,7 +253,7 @@ final class IniciarTransferenciaNotaFlowsAction
     }
 
     /**
-     * @param  array{uuid: string, estado: string, motivo_recusa: ?string, expira_em: ?string, criada_em: ?string, encerrada_em: ?string}  $resultado
+     * @param  array{uuid: string, estado: string, motivo_recusa: ?string, expira_em: ?string, criada_em: ?string, encerrada_em: ?string, segredo_assinatura?: ?string}  $resultado
      */
     private function persistirAceite(Venue $venue, NotaFlowsTransferencia $transferencia, array $resultado): NotaFlowsTransferencia
     {
@@ -258,7 +264,7 @@ final class IniciarTransferenciaNotaFlowsAction
             NotaFlowsTransferenciaEstado::Cancelada,
         ], true);
 
-        $transferencia->forceFill([
+        $dados = [
             'transferencia_uuid' => $resultado['uuid'],
             'estado' => $estado,
             'motivo_recusa' => $this->sanitizarMotivo($resultado['motivo_recusa']),
@@ -269,7 +275,16 @@ final class IniciarTransferenciaNotaFlowsAction
             'falhas_consecutivas' => 0,
             'proxima_consulta_em' => now()->addSeconds($this->intervaloDoEstado($estado)),
             'venue_aberta_id' => $final ? null : $transferencia->venue_aberta_id,
-        ])->save();
+        ];
+
+        $segredo = $resultado['segredo_assinatura'] ?? null;
+
+        if (is_string($segredo) && $segredo !== ''
+            && (! is_string($transferencia->webhook_segredo) || $transferencia->webhook_segredo === '')) {
+            $dados['webhook_segredo'] = $segredo;
+        }
+
+        $transferencia->forceFill($dados)->save();
         $transferencia->refresh();
 
         AuditLogger::record('notaflows.transferencia.solicitada', $transferencia, null, [
@@ -347,6 +362,7 @@ final class IniciarTransferenciaNotaFlowsAction
                     'expira_em' => $item['expira_em'] ?? null,
                     'criada_em' => $item['criada_em'] ?? null,
                     'encerrada_em' => $item['encerrada_em'] ?? null,
+                    'segredo_assinatura' => null,
                 ]);
             }
         }
@@ -418,6 +434,21 @@ final class IniciarTransferenciaNotaFlowsAction
             ->exists();
 
         return $pertenceAOutro ? null : $uuid;
+    }
+
+    private function webhookUrlDa(NotaFlowsTransferencia $transferencia): ?string
+    {
+        if (! $transferencia->webhook_habilitado) {
+            return null;
+        }
+
+        $base = rtrim(trim((string) config('notaflows.webhook.base_url')), '/');
+
+        if ($base === '') {
+            return null;
+        }
+
+        return $base.'/api/notaflows/webhooks/transferencias/'.$transferencia->id;
     }
 
     private function trocarChave(Venue $venue, NotaFlowsTransferencia $transferencia): NotaFlowsTransferencia
