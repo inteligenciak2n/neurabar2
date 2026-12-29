@@ -231,7 +231,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | [fase-3-configuracao-fiscal-api.md](fase-3-configuracao-fiscal-api.md) | Implementada |
 | fase-4 | Catálogo fiscal de produtos | [fase-4-catalogo-fiscal-produtos.md](fase-4-catalogo-fiscal-produtos.md) | Implementada |
 | fase-5 | Emissão de NFC-e | [fase-5-emissao-nfce.md](fase-5-emissao-nfce.md) | Implementada |
-| fase-6 | Sincronização por webhook (status, XML, PDF) | [fase-6-sincronizacao-webhook.md](fase-6-sincronizacao-webhook.md) | Em revisão |
+| fase-6 | Sincronização por webhook (status, XML, PDF) | [fase-6-sincronizacao-webhook.md](fase-6-sincronizacao-webhook.md) | Implementada |
 | fase-7 | Cancelamento de NFC-e | - | Sem spec |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
 | fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Implementada |
