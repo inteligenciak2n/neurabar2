@@ -74,3 +74,17 @@ N/A — primeira revisão; nenhum achado para re-validar.
 ## Veredito
 
 **Aprovado.** Todos os critérios de saída com evidência executada (exceto o smoke real D-6, pendência humana declarada). Nenhum achado aberto. Spec e índice do roadmap atualizados para `Implementada` pela `venus-revisa-plano`.
+
+## 6. Fechamento parcial do smoke real (D-6) — 2026-12-29
+
+> Rodada de fechamento documental (Sol executou o smoke real em homologação; esta revisão registra a evidência). Sem mudança de estado da fase (`Implementada` mantida) nem de código.
+
+**Evidência parcial (driver real, homologação):**
+
+1. **Pré-requisito (GET real OK):** a nota do G2 (`01a2c231-17b4-732c-9a7f-3d611f2c04e5`, venue Cardinal `01a29da1-30c8-7232-9e41-cd425a93927f`) foi sincronizada via `SincronizarFiscalNoteAction` → estado local `autorizada` — o `GET /v1/nfce/{ref}` real funcionou de ponta a ponta.
+2. **Solicitação aceita:** `notaflows:smoke-cancelamento <venue> <referencia> --justificativa=… --confirmar` → `estado: autorizada` · `cancelamento_estado: solicitado` · `status_http: 200` — o provedor **aceitou** o cancelamento (`200`, contrato sem `202`), confirmando a **premissa P1** ("2xx = pedido aceito"; a verdade vem do `GET`). Saída com as **chaves** da resposta (nunca valores/segredos), chave de idempotência única. Exit 1 porque o smoke exige `confirmado`.
+3. **Desfecho pendente:** após ~2 min de sincronizações, o provedor mantém `solicitado` — a nota foi autorizada há horas e o prazo SEFAZ de 30 min provavelmente venceu; a **recusa final deve chegar depois**, via webhook/polling (que produção acompanha; em dev o scheduler não roda).
+
+**Fechamento do critério:** a parte comprovável do critério D-6 está evidenciada (aceite do provedor = `200`/`solicitado`, sem vazamento, P1 confirmada); o desfecho `confirmado`/`recusado` permanece **pendência observável** com dono `operação` (o polling agendado acompanha em produção) — registrado na spec §8 (critério marcado como parcial) e §10 (D-6 atualizado; D-7 ganha a evidência real de `200` aceito, com o código de recusa por prazo SEFAZ ainda pendente).
+
+**Veredito mantido:** `aprovado` (a fase segue `Implementada`; a pendência do desfecho do cancelamento não reabre implementação — é acompanhamento operacional do provedor).
