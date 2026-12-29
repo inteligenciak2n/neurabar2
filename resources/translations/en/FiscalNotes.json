@@ -92,5 +92,22 @@
     "The NFC-e document is not available.": "The NFC-e document is not available.",
     "The fiscal provider returned an unexpected document.": "The fiscal provider returned an unexpected document.",
     "The document is temporarily unavailable. Please try again later.": "The document is temporarily unavailable. Please try again later.",
-    "This NFC-e cannot be synchronized in its current state.": "This NFC-e cannot be synchronized in its current state."
+    "This NFC-e cannot be synchronized in its current state.": "This NFC-e cannot be synchronized in its current state.",
+    "This NFC-e cannot be cancelled in its current state.": "This NFC-e cannot be cancelled in its current state.",
+    "This NFC-e is already cancelled.": "This NFC-e is already cancelled.",
+    "A cancellation is already in progress for this NFC-e.": "A cancellation is already in progress for this NFC-e.",
+    "The fiscal provider refused the cancellation.": "The fiscal provider refused the cancellation.",
+    "Cancel NFC-e": "Cancel NFC-e",
+    "Cancellation requested – confirming…": "Cancellation requested – confirming…",
+    "Cancellation requested – waiting for confirmation": "Cancellation requested – waiting for confirmation",
+    "Cancellation not confirmed – update or try again": "Cancellation not confirmed – update or try again",
+    "Cancellation refused": "Cancellation refused",
+    "SEFAZ usually accepts NFC-e cancellation up to 30 minutes after authorization.": "SEFAZ usually accepts NFC-e cancellation up to 30 minutes after authorization.",
+    "The usual 30-minute window has passed; the provider may refuse the cancellation.": "The usual 30-minute window has passed; the provider may refuse the cancellation.",
+    "Cancelling an NFC-e is irreversible.": "Cancelling an NFC-e is irreversible.",
+    "Justification": "Justification",
+    "Explain the reason for the cancellation (15 to 255 characters).": "Explain the reason for the cancellation (15 to 255 characters).",
+    "Minimum 15 characters": "Minimum 15 characters",
+    "Confirm cancellation": "Confirm cancellation",
+    "Cancel": "Cancel"
 }

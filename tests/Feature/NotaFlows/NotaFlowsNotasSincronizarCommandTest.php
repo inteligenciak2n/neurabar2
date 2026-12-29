@@ -175,6 +175,37 @@ class NotaFlowsNotasSincronizarCommandTest extends TestCase
         $this->assertTrue($vinculo->fresh()->proxima_sincronizacao_em->equalTo($agora));
     }
 
+    public function test_reindexar_resgata_autorizada_com_cancelamento_pendente(): void
+    {
+        $agora = Carbon::parse('2026-12-29 12:00:00');
+        Carbon::setTestNow($agora);
+
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $vinculo = NotaFlowsOrganizacao::query()->where('venue_id', $venue->id)->firstOrFail();
+        $vinculo->forceFill(['proxima_sincronizacao_em' => null])->save();
+
+        $nota = $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'ambiente' => 'homologacao',
+            'autorizada_em' => $agora->copy()->subMinutes(5),
+            'enviada_em' => $agora->copy()->subMinutes(5),
+            'proxima_sincronizacao_em' => null,
+            'cancelamento_estado' => 'solicitado',
+            'cancelamento_tentativa' => 1,
+            'cancelamento_solicitada_em' => $agora->copy()->subMinute(),
+        ]);
+
+        $exit = Artisan::call('notaflows:notas:sincronizar', ['--reindexar' => true]);
+
+        $this->assertSame(0, $exit);
+        $this->assertSame([], $this->fake->requisicoes());
+        $this->assertTrue($nota->fresh()->proxima_sincronizacao_em->equalTo($agora));
+        $this->assertTrue($vinculo->fresh()->proxima_sincronizacao_em->equalTo($agora));
+    }
+
     public function test_vinculo_inoperavel_nao_e_selecionado(): void
     {
         Queue::fake();

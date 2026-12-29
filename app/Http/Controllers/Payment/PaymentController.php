@@ -145,9 +145,9 @@ class PaymentController
     }
 
     /**
-     * Selo somente leitura da NFC-e no pagamento (T5.8, D9).
+     * Selo somente leitura da NFC-e no pagamento (T5.8, D9; T7.5, D3).
      *
-     * @return array{estado: string, mensagem: ?string}|null
+     * @return array{estado: string, mensagem: ?string, cancelamento_estado: ?string}|null
      */
     private function fiscalNotePayload(string $attendanceId): ?array
     {
@@ -166,6 +166,7 @@ class PaymentController
             'mensagem' => $nota->motivo_codigo !== null
                 ? NotaFlowsMensagensEmissao::paraCodigo($nota->motivo_codigo)
                 : null,
+            'cancelamento_estado' => $nota->cancelamento_estado?->value,
         ];
     }
 

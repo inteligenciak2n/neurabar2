@@ -92,5 +92,22 @@
     "The NFC-e document is not available.": "El documento de la NFC-e no está disponible.",
     "The fiscal provider returned an unexpected document.": "El proveedor fiscal devolvió un documento inesperado.",
     "The document is temporarily unavailable. Please try again later.": "El documento no está disponible temporalmente. Inténtelo de nuevo más tarde.",
-    "This NFC-e cannot be synchronized in its current state.": "Esta NFC-e no se puede sincronizar en su estado actual."
+    "This NFC-e cannot be synchronized in its current state.": "Esta NFC-e no se puede sincronizar en su estado actual.",
+    "This NFC-e cannot be cancelled in its current state.": "Esta NFC-e no se puede cancelar en su estado actual.",
+    "This NFC-e is already cancelled.": "Esta NFC-e ya está cancelada.",
+    "A cancellation is already in progress for this NFC-e.": "Ya hay una cancelación en curso para esta NFC-e.",
+    "The fiscal provider refused the cancellation.": "El proveedor fiscal rechazó la cancelación.",
+    "Cancel NFC-e": "Cancelar NFC-e",
+    "Cancellation requested – confirming…": "Cancelación solicitada – confirmando…",
+    "Cancellation requested – waiting for confirmation": "Cancelación solicitada – esperando confirmación",
+    "Cancellation not confirmed – update or try again": "Cancelación no confirmada – actualice o inténtelo de nuevo",
+    "Cancellation refused": "Cancelación rechazada",
+    "SEFAZ usually accepts NFC-e cancellation up to 30 minutes after authorization.": "La SEFAZ suele aceptar la cancelación de NFC-e hasta 30 minutos después de la autorización.",
+    "The usual 30-minute window has passed; the provider may refuse the cancellation.": "El plazo habitual de 30 minutos ha pasado; el proveedor puede rechazar la cancelación.",
+    "Cancelling an NFC-e is irreversible.": "Cancelar una NFC-e es irreversible.",
+    "Justification": "Justificación",
+    "Explain the reason for the cancellation (15 to 255 characters).": "Explique el motivo de la cancelación (15 a 255 caracteres).",
+    "Minimum 15 characters": "Mínimo 15 caracteres",
+    "Confirm cancellation": "Confirmar cancelación",
+    "Cancel": "Cancelar"
 }

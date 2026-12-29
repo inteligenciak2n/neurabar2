@@ -15,7 +15,7 @@ final class SincronizarFiscalNoteManualAction
 
     public function execute(FiscalNote $nota, string $usuarioId): FiscalNote
     {
-        if (! $nota->estado->podeSincronizarManual() || $nota->referencia === null) {
+        if (! $nota->podeSincronizarManual() || $nota->referencia === null) {
             throw new EmissaoNfceNaoPermitidaException('sincronizacao_nao_permitida');
         }
 

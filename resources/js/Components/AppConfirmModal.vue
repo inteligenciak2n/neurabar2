@@ -33,6 +33,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    confirmDisabled: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const emit = defineEmits(['confirm', 'cancel']);
@@ -52,7 +56,7 @@ const __ = useTranslate();
                 <AppButton variant="ghost" :disabled="loading" @click="emit('cancel')">
                     {{ cancelLabel || __('Cancel') }}
                 </AppButton>
-                <AppButton :variant="variant" :loading="loading" @click="emit('confirm')">
+                <AppButton :variant="variant" :loading="loading" :disabled="loading || confirmDisabled" @click="emit('confirm')">
                     {{ confirmLabel }}
                 </AppButton>
             </div>

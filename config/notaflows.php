@@ -123,6 +123,14 @@ return [
         'max_redirects' => 2,
     ],
 
+    // Cancelamento de NFC-e (fase-7, D5, D7).
+    'cancelamento' => [
+        'prazo_aviso_minutos' => (int) env('NOTA_FLOWS_CANCELAMENTO_PRAZO_AVISO_MINUTOS', 30),
+        'vida_maxima_segundos' => (int) env('NOTA_FLOWS_CANCELAMENTO_VIDA_MAXIMA_SEGUNDOS', 86400),
+        'intervalo_base' => (int) env('NOTA_FLOWS_CANCELAMENTO_INTERVALO_BASE', 15),
+        'teto_intervalo' => (int) env('NOTA_FLOWS_CANCELAMENTO_TETO_INTERVALO', 300),
+    ],
+
     // Polling de pedidos de transferência (D8/D7).
     'transferencia' => [
         'intervalo_solicitada' => 300,

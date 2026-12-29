@@ -5,10 +5,13 @@ namespace App\Http\Controllers\FiscalNote;
 use App\Actions\NotaFlows\ReemitirNfceAction;
 use App\Actions\NotaFlows\ReenviarEmissaoNfceAction;
 use App\Actions\NotaFlows\SincronizarFiscalNoteManualAction;
+use App\Actions\NotaFlows\SolicitarCancelamentoNfceAction;
 use App\Actions\NotaFlows\SolicitarEmissaoNfceAction;
+use App\Exceptions\NotaFlows\CancelamentoNfceNaoPermitidaException;
 use App\Exceptions\NotaFlows\EmissaoNfceNaoPermitidaException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\FiscalNote\CancelarNfceRequest;
 use App\Models\Fiscal\FiscalNote;
 use App\Models\Orders\Attendance;
 use App\Support\NotaFlows\NotaFlowsMensagensEmissao;
@@ -73,6 +76,33 @@ final class NotasController extends Controller
             return $this->falharSincronizacao($e->codigo(), $status, $request);
         } catch (NotaFlowsProvisionamentoException) {
             return $this->falharSincronizacao('vinculo_indisponivel', 409, $request);
+        }
+
+        return redirect()->route('fiscal-note.index', [], 303);
+    }
+
+    public function cancelar(
+        FiscalNote $fiscalNote,
+        CancelarNfceRequest $request,
+        SolicitarCancelamentoNfceAction $action,
+    ): RedirectResponse|JsonResponse {
+        try {
+            $resultado = $action->execute(
+                $fiscalNote,
+                (string) $request->validated('justificativa'),
+                (string) ($request->user()?->id ?? ''),
+            );
+        } catch (CancelamentoNfceNaoPermitidaException $e) {
+            $codigo = $e->codigo();
+            $status = $codigo === 'provedor_indisponivel' ? 503 : 409;
+
+            return $this->falharSincronizacao($codigo, $status, $request);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'cancelamento_estado' => $resultado->cancelamento_estado?->value,
+            ], 200);
         }
 
         return redirect()->route('fiscal-note.index', [], 303);

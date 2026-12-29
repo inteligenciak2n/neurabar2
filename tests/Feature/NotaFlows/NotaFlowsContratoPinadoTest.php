@@ -77,7 +77,7 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
     public function test_rotas_que_exigem_chave_tem_idempotency_key_no_spec(): void
     {
-        $this->assertCount(12, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertCount(13, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
 
         $specs = [
             'v1.yaml' => $this->spec('v1.yaml'),
@@ -103,17 +103,12 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
                     if (! $casa && $alvo === '/v1/nfce' && $normalizado === '/v1/{}') {
                         // POST /v1/{tipo} cobre /v1/nfce quando o parâmetro tipo inclui nfce.
-                        $tipo = null;
+                        $casa = $this->parametroTipoIncluiNfce($operacoesSpec);
+                    }
 
-                        foreach ($operacoesSpec['parameters'] ?? [] as $parametro) {
-                            if (is_array($parametro) && ($parametro['name'] ?? null) === 'tipo') {
-                                $tipo = $parametro;
-                                break;
-                            }
-                        }
-
-                        $casa = is_array($tipo)
-                            && in_array('nfce', $tipo['schema']['enum'] ?? [], true);
+                    if (! $casa && $alvo === '/v1/nfce/{}/cancelamento' && $normalizado === '/v1/{}/{}/cancelamento') {
+                        // POST /v1/{tipo}/{referencia}/cancelamento cobre /v1/nfce/{ref}/cancelamento.
+                        $casa = $this->parametroTipoIncluiNfce($operacoesSpec);
                     }
 
                     if ($casa) {
@@ -142,6 +137,67 @@ class NotaFlowsContratoPinadoTest extends TestCase
         }
 
         $this->assertSame('/^[A-Za-z0-9._:-]{8,128}$/', NotaFlowsValidadorRequisicao::FORMATO_CHAVE_IDEMPOTENCIA);
+    }
+
+    public function test_rotas_com_chave_idempotencia_cobrem_cancelamento(): void
+    {
+        $v1 = $this->spec('v1.yaml');
+        $post = $v1['paths']['/v1/{tipo}/{referencia}/cancelamento']['post'] ?? null;
+
+        $this->assertIsArray($post, 'POST /v1/{tipo}/{referencia}/cancelamento ausente em v1.yaml.');
+
+        $tipo = null;
+
+        foreach ($v1['paths']['/v1/{tipo}/{referencia}/cancelamento']['parameters'] ?? [] as $parametro) {
+            if (is_array($parametro) && ($parametro['name'] ?? null) === 'tipo') {
+                $tipo = $parametro;
+                break;
+            }
+        }
+
+        $this->assertIsArray($tipo);
+        $this->assertContains('nfce', $tipo['schema']['enum'] ?? []);
+        $this->assertTrue(
+            $this->postTemIdempotencyKeyObrigatoria($post, $v1),
+            'POST /v1/{tipo}/{referencia}/cancelamento não exige Idempotency-Key no contrato.',
+        );
+
+        $this->assertContains('/v1/nfce/{ref}/cancelamento', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertCount(13, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertTrue(
+            NotaFlowsRotas::exigeChaveIdempotencia('POST', '/v1/nfce/'.Str::uuid().'/cancelamento'),
+        );
+    }
+
+    public function test_cancelamento_request_tem_limites_pinados(): void
+    {
+        $v1 = $this->spec('v1.yaml');
+        $schema = $v1['components']['schemas']['CancelamentoRequest'] ?? null;
+        $this->assertIsArray($schema);
+
+        $this->assertContains('justificativa', $schema['required'] ?? []);
+
+        $justificativa = $schema['properties']['justificativa'] ?? null;
+        $this->assertIsArray($justificativa);
+        $this->assertSame('string', $justificativa['type'] ?? null);
+        $this->assertSame(15, $justificativa['minLength'] ?? null);
+        $this->assertSame(255, $justificativa['maxLength'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $operacoesSpec
+     */
+    private function parametroTipoIncluiNfce(array $operacoesSpec): bool
+    {
+        foreach ($operacoesSpec['parameters'] ?? [] as $parametro) {
+            if (is_array($parametro)
+                && ($parametro['name'] ?? null) === 'tipo'
+                && in_array('nfce', $parametro['schema']['enum'] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

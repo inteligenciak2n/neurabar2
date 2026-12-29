@@ -4,6 +4,7 @@ import AppCard from '@/Components/AppCard.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
 import AppPagination from '@/Components/AppPagination.vue';
+import AppConfirmModal from '@/Components/AppConfirmModal.vue';
 import { Link, router, usePage, usePoll } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
@@ -39,6 +40,9 @@ const props = defineProps({
 const aba = ref('notas');
 const estadoFiltro = ref(props.filtro ?? '');
 const acaoEmAndamento = ref(null);
+const modalCancelamento = ref(null);
+const justificativaCancelamento = ref('');
+const cancelando = ref(false);
 
 const estados = [
     'aguardando',
@@ -58,6 +62,7 @@ const estados = [
 ];
 const estadosComMensagem = ['bloqueada', 'bloqueada_provedor', 'recusada', 'falhou'];
 const estadosVivos = ['aguardando', 'enviando', 'pendente', 'bloqueada_provedor', 'falhou', 'em_contingencia', 'indeterminada'];
+const cancelamentosPendentes = ['solicitando', 'solicitado'];
 
 const estadoTexto = {
     aguardando: 'Waiting',
@@ -97,7 +102,34 @@ const notasLista = computed(() => props.notas?.data ?? []);
 const semNotaLista = computed(() => props.semNota ?? []);
 const linksPaginacao = computed(() => props.notas?.links ?? []);
 
-const temNotaViva = computed(() => notasLista.value.some((nota) => estadosVivos.includes(nota.estado)));
+const temNotaViva = computed(() =>
+    notasLista.value.some(
+        (nota) =>
+            estadosVivos.includes(nota.estado) ||
+            cancelamentosPendentes.includes(nota.cancelamento?.estado),
+    ),
+);
+
+const justificativaNormalizada = computed(() => justificativaCancelamento.value.trim());
+const justificativaValida = computed(() => {
+    const texto = justificativaCancelamento.value;
+
+    return (
+        justificativaNormalizada.value.length >= 15 &&
+        justificativaNormalizada.value.length <= 255 &&
+        !/[\r\n]/.test(texto)
+    );
+});
+
+const erroJustificativa = computed(() => {
+    const erro = page.props.errors?.justificativa;
+
+    if (Array.isArray(erro)) {
+        return erro[0] ?? null;
+    }
+
+    return erro ?? null;
+});
 
 const { start, stop } = usePoll(5000, {
     only: ['notas', 'contagens', 'semNota'],
@@ -200,6 +232,87 @@ function sincronizar(nota) {
             acaoEmAndamento.value = null;
         },
     });
+}
+
+function abrirCancelamento(nota) {
+    modalCancelamento.value = nota;
+    justificativaCancelamento.value = '';
+}
+
+function fecharCancelamento() {
+    if (cancelando.value) {
+        return;
+    }
+
+    modalCancelamento.value = null;
+    justificativaCancelamento.value = '';
+}
+
+function aoDigitarJustificativa(valor) {
+    justificativaCancelamento.value = String(valor).replace(/[\r\n]+/g, ' ').slice(0, 255);
+}
+
+function confirmarCancelamento() {
+    if (!modalCancelamento.value || !justificativaValida.value || cancelando.value) {
+        return;
+    }
+
+    cancelando.value = true;
+
+    router.post(
+        route('fiscal-note.notas.cancelamento', modalCancelamento.value.id),
+        { justificativa: justificativaNormalizada.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                modalCancelamento.value = null;
+                justificativaCancelamento.value = '';
+            },
+            onFinish: () => {
+                cancelando.value = false;
+            },
+        },
+    );
+}
+
+function cancelamentoTexto(nota) {
+    const estado = nota.cancelamento?.estado;
+
+    if (estado === 'solicitando') {
+        return 'Cancellation requested – confirming…';
+    }
+
+    if (estado === 'solicitado') {
+        return 'Cancellation requested – waiting for confirmation';
+    }
+
+    if (estado === 'confirmado' || nota.estado === 'cancelada') {
+        return 'Cancelled';
+    }
+
+    if (estado === 'recusado') {
+        return 'Cancellation refused';
+    }
+
+    if (estado === 'expirado') {
+        return 'Cancellation not confirmed – update or try again';
+    }
+
+    return null;
+}
+
+function cancelamentoCor(nota) {
+    const estado = nota.cancelamento?.estado;
+
+    if (estado === 'recusado') {
+        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
+    }
+
+    if (estado === 'confirmado' || nota.estado === 'cancelada') {
+        return 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200';
+    }
+
+    return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200';
 }
 
 async function copiarChave(chave) {
@@ -306,6 +419,14 @@ async function copiarChave(chave) {
                                 >
                                     {{ estadoLabel(nota.estado) }}
                                 </span>
+                                <span
+                                    v-if="cancelamentoTexto(nota)"
+                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                                    :class="cancelamentoCor(nota)"
+                                    data-cancelamento-estado
+                                >
+                                    {{ __(cancelamentoTexto(nota), {}, 'FiscalNotes') }}
+                                </span>
                                 <span class="text-sm font-medium text-ocean-deep dark:text-gray-100">
                                     {{ __('Order') }} {{ nota.codigo_comanda ?? '—' }}
                                 </span>
@@ -382,6 +503,19 @@ async function copiarChave(chave) {
                                 {{ __('Synchronization expired') }}
                             </p>
 
+                            <div
+                                v-if="nota.cancelamento?.estado === 'recusado'"
+                                class="text-sm text-red-700 dark:text-red-300"
+                                data-cancelamento-recusa
+                            >
+                                <p v-if="nota.cancelamento.mensagem">
+                                    {{ __(nota.cancelamento.mensagem, {}, 'FiscalNotes') }}
+                                </p>
+                                <p v-if="nota.cancelamento.motivo" class="text-xs">
+                                    {{ nota.cancelamento.motivo }}
+                                </p>
+                            </div>
+
                             <p v-if="nota.referencia" class="text-xs text-muted-foreground">
                                 {{ __('Reference') }}: {{ nota.referencia }}
                                 <span v-if="nota.ambiente">· {{ __('Environment') }}: {{ nota.ambiente }}</span>
@@ -437,6 +571,15 @@ async function copiarChave(chave) {
                             >
                                 {{ __('Re-issue') }}
                             </AppButton>
+                            <AppButton
+                                v-if="nota.acoes?.cancelar"
+                                size="sm"
+                                variant="destructive"
+                                :disabled="cancelando"
+                                @click="abrirCancelamento(nota)"
+                            >
+                                {{ __('Cancel NFC-e') }}
+                            </AppButton>
                         </div>
                     </div>
                 </div>
@@ -482,6 +625,77 @@ async function copiarChave(chave) {
                     </div>
                 </div>
             </AppCard>
+
+            <AppConfirmModal
+                :show="modalCancelamento !== null"
+                :title="__('Cancel NFC-e')"
+                :message="__('Cancelling an NFC-e is irreversible.')"
+                :confirm-label="__('Confirm cancellation')"
+                :cancel-label="__('Cancel')"
+                variant="destructive"
+                :loading="cancelando"
+                :confirm-disabled="!justificativaValida"
+                @confirm="confirmarCancelamento"
+                @cancel="fecharCancelamento"
+            >
+                <div v-if="modalCancelamento" class="mt-4 space-y-3">
+                    <p class="text-xs text-muted-foreground">
+                        {{ __('Order') }} {{ modalCancelamento.codigo_comanda ?? '—' }}
+                        <span v-if="modalCancelamento.numero">· {{ __('Number') }} {{ modalCancelamento.numero }}</span>
+                    </p>
+                    <p v-if="modalCancelamento.chave_acesso" class="break-all text-xs text-muted-foreground">
+                        {{ __('Access key') }}: {{ modalCancelamento.chave_acesso }}
+                    </p>
+
+                    <div
+                        class="rounded-md border border-border bg-muted px-3 py-2 text-xs"
+                        data-cancelamento-aviso-prazo
+                    >
+                        {{ __('SEFAZ usually accepts NFC-e cancellation up to 30 minutes after authorization.') }}
+                    </div>
+
+                    <div
+                        v-if="modalCancelamento.cancelamento?.prazo_aviso_vencido"
+                        class="rounded-md border border-amber-400 bg-amber-100 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+                        data-cancelamento-aviso-vencido
+                    >
+                        {{ __('The usual 30-minute window has passed; the provider may refuse the cancellation.') }}
+                    </div>
+
+                    <div class="space-y-1">
+                        <div class="flex items-center justify-between">
+                            <label for="cancelamento-justificativa" class="text-sm font-medium">
+                                {{ __('Justification') }}
+                            </label>
+                            <span class="text-xs text-muted-foreground">
+                                {{ justificativaCancelamento.length }}/255
+                            </span>
+                        </div>
+                        <textarea
+                            id="cancelamento-justificativa"
+                            :value="justificativaCancelamento"
+                            rows="4"
+                            maxlength="255"
+                            class="w-full rounded-md border border-border px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                            :placeholder="__('Explain the reason for the cancellation (15 to 255 characters).')"
+                            @input="aoDigitarJustificativa($event.target.value)"
+                            @keydown.enter.prevent
+                        />
+                        <p
+                            v-if="justificativaCancelamento.length > 0 && justificativaNormalizada.length < 15"
+                            class="text-xs text-amber-700 dark:text-amber-300"
+                        >
+                            {{ __('Minimum 15 characters') }}
+                        </p>
+                        <p v-if="erroJustificativa" class="text-xs text-destructive" data-cancelamento-erro>
+                            {{ __(erroJustificativa, {}, 'FiscalNotes') }}
+                        </p>
+                        <p v-if="erroFiscal" class="text-xs text-destructive" data-cancelamento-erro-fiscal>
+                            {{ __(erroFiscal, {}, 'FiscalNotes') }}
+                        </p>
+                    </div>
+                </div>
+            </AppConfirmModal>
         </div>
     </AppLayout>
 </template>

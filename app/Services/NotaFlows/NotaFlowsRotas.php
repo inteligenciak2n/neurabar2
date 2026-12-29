@@ -26,6 +26,7 @@ final class NotaFlowsRotas
         '/v1/organizacoes/{ref}/credenciais/{ref}/rotacao',
         '/v1/transferencias',
         '/v1/nfce',
+        '/v1/nfce/{ref}/cancelamento',
     ];
 
     public static function exigeChaveIdempotencia(string $metodo, string $caminho): bool

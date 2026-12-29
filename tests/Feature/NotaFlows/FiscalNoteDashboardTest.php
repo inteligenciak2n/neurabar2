@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\NotaFlowsOrganizacao;
 use App\Models\Settings\VenueFiscalSettings;
 use App\Models\Tenant\Venue;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Tests\Feature\NotaFlows\Concerns\PreparaEmissaoNfce;
 use Tests\RefreshAllDatabases;
@@ -26,6 +27,77 @@ class FiscalNoteDashboardTest extends TestCase
     {
         parent::setUp();
         $this->iniciarNotaFlows();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_props_trazem_bloco_cancelamento(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'autorizada_em' => now(),
+            'cancelamento_estado' => null,
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notas.data.0.acoes.cancelar', true)
+                ->where('notas.data.0.cancelamento.estado', null)
+                ->where('notas.data.0.cancelamento.tentativa', 0)
+                ->where('notas.data.0.cancelamento.motivo_codigo', null)
+                ->where('notas.data.0.cancelamento.prazo_aviso_vencido', false)
+                ->has('notas.data.0.cancelamento.prazo_aviso_ate')
+                ->missing('notas.data.0.cancelamento_justificativa')
+                ->missing('notas.data.0.cancelamento_chave_idempotencia'));
+    }
+
+    public function test_aviso_de_prazo_vencido_na_prop(): void
+    {
+        $agora = Carbon::parse('2026-12-29 12:00:00');
+        Carbon::setTestNow($agora);
+
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 1,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'autorizada_em' => $agora->copy()->subMinutes(31),
+            'created_at' => $agora,
+            'updated_at' => $agora,
+        ]);
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 2,
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'autorizada_em' => $agora->copy()->subMinutes(10),
+            'created_at' => $agora,
+            'updated_at' => $agora,
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notas.data.0.cancelamento.prazo_aviso_vencido', false)
+                ->where(
+                    'notas.data.0.cancelamento.prazo_aviso_ate',
+                    $agora->copy()->subMinutes(10)->addMinutes(30)->toIso8601String(),
+                )
+                ->where('notas.data.1.cancelamento.prazo_aviso_vencido', true)
+                ->where(
+                    'notas.data.1.cancelamento.prazo_aviso_ate',
+                    $agora->copy()->subMinutes(31)->addMinutes(30)->toIso8601String(),
+                ));
     }
 
     public function test_painel_lista_notas_com_estado_e_motivo(): void

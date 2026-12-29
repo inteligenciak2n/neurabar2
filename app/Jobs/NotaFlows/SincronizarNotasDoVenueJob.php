@@ -3,6 +3,7 @@
 namespace App\Jobs\NotaFlows;
 
 use App\Actions\NotaFlows\SincronizarFiscalNoteAction;
+use App\Enums\FiscalNoteCancelamentoEstado;
 use App\Enums\FiscalNoteEstado;
 use App\Exceptions\NotaFlows\NotaFlowsAutenticacaoException;
 use App\Exceptions\NotaFlows\NotaFlowsConexaoException;
@@ -68,14 +69,11 @@ class SincronizarNotasDoVenueJob implements ShouldQueue
             $agora = now();
             $lote = max(1, (int) config('notaflows.sincronizacao.lote_notas', 15));
 
-            $notas = FiscalNote::query()
-                ->whereNotNull('referencia')
-                ->whereNull('sincronizacao_expirada_em')
-                ->whereIn('estado', [
-                    FiscalNoteEstado::Pendente->value,
-                    FiscalNoteEstado::EmContingencia->value,
-                    FiscalNoteEstado::Indeterminada->value,
-                ])
+            $notas = $this->filtrarDevidas(
+                FiscalNote::query()
+                    ->whereNotNull('referencia')
+                    ->whereNull('sincronizacao_expirada_em'),
+            )
                 ->where('proxima_sincronizacao_em', '<=', $agora)
                 ->orderBy('proxima_sincronizacao_em')
                 ->limit($lote)
@@ -112,28 +110,22 @@ class SincronizarNotasDoVenueJob implements ShouldQueue
     {
         $segundos = (int) min(60 * (2 ** max(0, $falhas)), 3600);
 
-        FiscalNote::query()
-            ->whereNotNull('referencia')
-            ->whereNull('sincronizacao_expirada_em')
-            ->whereIn('estado', [
-                FiscalNoteEstado::Pendente->value,
-                FiscalNoteEstado::EmContingencia->value,
-                FiscalNoteEstado::Indeterminada->value,
-            ])
+        $this->filtrarDevidas(
+            FiscalNote::query()
+                ->whereNotNull('referencia')
+                ->whereNull('sincronizacao_expirada_em'),
+        )
             ->where('proxima_sincronizacao_em', '<=', $agora)
             ->update(['proxima_sincronizacao_em' => $agora->copy()->addSeconds($segundos)]);
     }
 
     private function recalcularDica(Venue $venue): void
     {
-        $minimo = FiscalNote::query()
-            ->whereNotNull('referencia')
-            ->whereNull('sincronizacao_expirada_em')
-            ->whereIn('estado', [
-                FiscalNoteEstado::Pendente->value,
-                FiscalNoteEstado::EmContingencia->value,
-                FiscalNoteEstado::Indeterminada->value,
-            ])
+        $minimo = $this->filtrarDevidas(
+            FiscalNote::query()
+                ->whereNotNull('referencia')
+                ->whereNull('sincronizacao_expirada_em'),
+        )
             ->whereNotNull('proxima_sincronizacao_em')
             ->min('proxima_sincronizacao_em');
 
@@ -142,5 +134,31 @@ class SincronizarNotasDoVenueJob implements ShouldQueue
             ->update([
                 'proxima_sincronizacao_em' => $minimo !== null ? Carbon::parse((string) $minimo) : null,
             ]);
+    }
+
+    /**
+     * Conjunto devido do polling (T7.4, D7): estados em sincronização ou
+     * `autorizada` com cancelamento pendente.
+     *
+     * @template TBuilder of \Illuminate\Database\Eloquent\Builder<FiscalNote>
+     *
+     * @param  TBuilder  $query
+     * @return TBuilder
+     */
+    private function filtrarDevidas($query)
+    {
+        return $query->where(function ($consulta): void {
+            $consulta->whereIn('estado', [
+                FiscalNoteEstado::Pendente->value,
+                FiscalNoteEstado::EmContingencia->value,
+                FiscalNoteEstado::Indeterminada->value,
+            ])->orWhere(function ($cancelamento): void {
+                $cancelamento->where('estado', FiscalNoteEstado::Autorizada->value)
+                    ->whereIn('cancelamento_estado', [
+                        FiscalNoteCancelamentoEstado::Solicitando->value,
+                        FiscalNoteCancelamentoEstado::Solicitado->value,
+                    ]);
+            });
+        });
     }
 }

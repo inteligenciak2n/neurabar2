@@ -188,6 +188,7 @@ Route::middleware([
         Route::post('/notas/{fiscalNote}/reenviar', [NotasController::class, 'reenviar'])->name('reenviar');
         Route::post('/notas/{fiscalNote}/reemitir', [NotasController::class, 'reemitir'])->name('reemitir');
         Route::post('/notas/{fiscalNote}/sincronizar', [NotasController::class, 'sincronizar'])->middleware('throttle:10,1')->name('notas.sincronizar');
+        Route::post('/notas/{fiscalNote}/cancelamento', [NotasController::class, 'cancelar'])->middleware('throttle:5,1')->name('notas.cancelamento');
         Route::get('/notas/{fiscalNote}/xml', [NotaDocumentoController::class, 'xml'])->middleware('throttle:30,1')->name('notas.xml');
         Route::get('/notas/{fiscalNote}/pdf', [NotaDocumentoController::class, 'pdf'])->middleware('throttle:30,1')->name('notas.pdf');
     });
