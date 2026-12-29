@@ -30,3 +30,4 @@ Schedule::job(new ReleaseExpiredDeliveryOrderCodesJob)->hourly()->onOneServer()-
 Schedule::job(new GenerateInvoicesJob(now()->format('Y-m')))->monthlyOn(1, '00:00')->onOneServer()->withoutOverlapping();
 Schedule::command('notaflows:reconciliar')->dailyAt('06:00')->onOneServer()->withoutOverlapping();
 Schedule::command('notaflows:transferencias:acompanhar')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('notaflows:retomar-emissoes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

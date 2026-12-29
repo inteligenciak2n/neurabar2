@@ -91,7 +91,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD9 | **Cobrança atacado entra no roadmap** como fase pós-MLP (consumo, faturas, dívidas, teto, repasse) | confirmada |
 | RD10 | Credenciais delegadas e segredos de webhook por venue armazenados com criptografia Laravel (`Crypt`); perda de segredo resolvida por rotação (credencial) ou recriação (webhook) | proposta |
 | RD11 | `FiscalNote` (conexão operacional do venue) rastreia referência/tipo/estado/ambiente e vínculos com pedido; mapeamento venue↔organização NotaFlows na conexão `saas` | proposta |
-| RD12 | Mapeamento `PaymentMethod` → `tPag` SEFAZ: cash=01, credit_card=03, debit_card=04, **pix=17 (confirmado pela doc pública)**; table_credit a definir (99?) — fechar na spec da fase de emissão | aberta (parcial) |
+| RD12 | Mapeamento `PaymentMethod` → `tPag` SEFAZ: cash=01, credit_card=03, debit_card=04, **pix=17 (confirmado pela doc pública)**; table_credit=05 (Crédito Loja) com escape `notaflows.tpag_table_credit` | fechada: table_credit=05 (aceite confirmado no smoke G2 2026-12-29; escape por config) |
 | RD13 | `Idempotency-Key` = `{venue}:{pedido}:{tentativa}` (compatível com `^[A-Za-z0-9._:-]{8,128}$`); reemissão após rejeição usa nova chave (replay 200 com `Idempotent-Replay: true` tolerado) | proposta |
 | RD14 | Bloqueios da NotaFlows (inadimplência/teto) viram estado visível no painel do venue, sem tentativa de bypass | confirmada |
 | RD15 | Cadastros NotaFlows `/clientes` e `/produtos` **fora do MLP**: emissão envia itens e destinatário inline (NFCe sem destinatário é válida); cadastros ficam como fase futura, se o painel/checklist exigir | proposta (nova) |
@@ -230,7 +230,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-2 | Provisionamento ponta a ponta (organização + credencial delegada) | [fase-2-provisionamento-ponta-a-ponta.md](fase-2-provisionamento-ponta-a-ponta.md) | Implementada |
 | fase-3 | Configuração fiscal via API (emitente, certificado A1, CSC) | [fase-3-configuracao-fiscal-api.md](fase-3-configuracao-fiscal-api.md) | Implementada |
 | fase-4 | Catálogo fiscal de produtos | [fase-4-catalogo-fiscal-produtos.md](fase-4-catalogo-fiscal-produtos.md) | Implementada |
-| fase-5 | Emissão de NFC-e | - | Sem spec |
+| fase-5 | Emissão de NFC-e | [fase-5-emissao-nfce.md](fase-5-emissao-nfce.md) | Implementada |
 | fase-6 | Sincronização por webhook (status, XML, PDF) | - | Sem spec |
 | fase-7 | Cancelamento de NFC-e | - | Sem spec |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |

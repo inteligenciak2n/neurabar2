@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\NotaFlows\AtualizarGatilhosNfceAction;
 use App\Actions\NotaFlows\CadastrarEmitenteNotaFlowsAction;
 use App\Actions\NotaFlows\ConsultarPendenciasCatalogoFiscalAction;
 use App\Actions\NotaFlows\ConsultarSituacaoFiscalNotaFlowsAction;
 use App\Actions\NotaFlows\DefinirCscNotaFlowsAction;
 use App\Actions\NotaFlows\EnviarCertificadoNotaFlowsAction;
 use App\Actions\Settings\UpdateVenueFiscalSettingsAction;
+use App\Enums\GatilhoEmissao;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\AtualizarGatilhosNfceRequest;
 use App\Http\Requests\Settings\SendVenueFiscalCertificateRequest;
 use App\Http\Requests\Settings\SetVenueFiscalCscRequest;
 use App\Http\Requests\Settings\UpdateVenueFiscalSettingsRequest;
@@ -161,6 +164,37 @@ class VenueFiscalController extends Controller
         }
 
         return back()->with('success', 'Fiscal CSC configured.');
+    }
+
+    public function gatilhos(AtualizarGatilhosNfceRequest $request, AtualizarGatilhosNfceAction $action): RedirectResponse|JsonResponse
+    {
+        /** @var Venue $venue */
+        $venue = app('tenant');
+
+        $settings = VenueFiscalSettings::query()->where('venue_id', $venue->id)->first()
+            ?? VenueFiscalSettings::query()->firstOrNew(['venue_id' => $venue->id]);
+
+        if (! $settings->exists) {
+            $settings->venue_id = $venue->id;
+            $settings->save();
+        }
+
+        $validated = $request->validated();
+
+        $settings = $action->execute(
+            $settings,
+            GatilhoEmissao::from((string) $validated['nfce_gatilho_salao']),
+            GatilhoEmissao::from((string) $validated['nfce_gatilho_delivery']),
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'nfce_gatilho_salao' => $settings->nfce_gatilho_salao->value,
+                'nfce_gatilho_delivery' => $settings->nfce_gatilho_delivery->value,
+            ]);
+        }
+
+        return back()->with('success', 'NFC-e triggers saved.');
     }
 
     public function situacao(ConsultarSituacaoFiscalNotaFlowsAction $action): JsonResponse

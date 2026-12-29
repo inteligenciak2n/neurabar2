@@ -91,6 +91,7 @@ class CatalogoFiscalPontaAPontaTest extends TestCase
             'POST',
             '/v1/nfce',
             ['itens' => $itens],
+            'neurabar:nfce:teste:'.(string) Str::uuid(),
         );
     }
 

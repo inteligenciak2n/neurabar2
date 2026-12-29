@@ -69,6 +69,9 @@ return [
 
     'retry_max_ms' => (int) env('NOTA_FLOWS_RETRY_MAX_MS', 5000),
 
+    // tPag do credito de mesa (D5/RD12): 05 = Credito Loja (escape sem deploy).
+    'tpag_table_credit' => env('NOTA_FLOWS_TPAG_TABLE_CREDIT', '05'),
+
     'token_margem_segundos' => 60,
 
     'cache_store' => env('NOTA_FLOWS_CACHE_STORE'),
