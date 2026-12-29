@@ -39,3 +39,4 @@
 |venus-revisa-plano|8427195|$0.3415|2026-12-29T12:31:41-03:00|docs/plans/notaflows/fase-6-sincronizacao-webhook.md|fase-6|deepseek/deepseek-v4-pro#max|
 |mercurio-detalha-plano|4269866|$1.2311|2026-12-29T13:56:37-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|21889425|$0.2289|2026-12-29T14:13:00-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|9753186|$0.3823|2026-12-29T14:28:36-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
