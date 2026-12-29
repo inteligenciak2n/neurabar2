@@ -340,7 +340,7 @@ class NotaFlowsClientTest extends TestCase
             $this->clienteReal()->enviar(
                 NotaFlowsPrincipal::revendedor(),
                 'POST',
-                '/v1/nfce',
+                '/v1/rota-sem-chave-teste',
                 ['ambiente' => 'homologacao'],
             );
             $this->fail('Esperava NotaFlowsServidorException.');

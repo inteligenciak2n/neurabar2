@@ -6,6 +6,7 @@ use App\Actions\Payment\RegisterPaymentAction;
 use App\Enums\AttendanceStatus;
 use App\Enums\PaymentMethod;
 use App\Http\Requests\Payment\StorePaymentRequest;
+use App\Models\Fiscal\FiscalNote;
 use App\Models\Orders\Attendance;
 use App\Models\Payment\Payment;
 use App\Models\Settings\CoverChargeOption;
@@ -13,6 +14,7 @@ use App\Models\Settings\VenueSettings;
 use App\Models\User;
 use App\Services\Payment\PaymentService;
 use App\Services\Payment\TableCreditService;
+use App\Support\NotaFlows\NotaFlowsMensagensEmissao;
 use App\Support\VenueOperationConfig;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
@@ -138,7 +140,33 @@ class PaymentController
             'locationLabel' => $paymentLocationLabel,
             'registeredPayment' => $this->paymentPayload($attendance->payment, $payerNames),
             'registeredPayments' => $registeredPayments,
+            'fiscalNote' => $this->fiscalNotePayload((string) $attendance->id),
         ]);
+    }
+
+    /**
+     * Selo somente leitura da NFC-e no pagamento (T5.8, D9).
+     *
+     * @return array{estado: string, mensagem: ?string}|null
+     */
+    private function fiscalNotePayload(string $attendanceId): ?array
+    {
+        $nota = FiscalNote::query()
+            ->where('attendance_id', $attendanceId)
+            ->orderByDesc('tentativa')
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($nota === null) {
+            return null;
+        }
+
+        return [
+            'estado' => $nota->estado->value,
+            'mensagem' => $nota->motivo_codigo !== null
+                ? NotaFlowsMensagensEmissao::paraCodigo($nota->motivo_codigo)
+                : null,
+        ];
     }
 
     public function store(Attendance $attendance, StorePaymentRequest $request, RegisterPaymentAction $action): RedirectResponse

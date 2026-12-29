@@ -30,3 +30,5 @@
 |marte-implementa-plano|15641813|$0.2063|2026-12-28T15:57:08-03:00|docs/plans/notaflows/fase-4-catalogo-fiscal-produtos.md|fase-4|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|6170255|$0.2606|2026-12-28T16:07:41-03:00|docs/plans/notaflows/fase-4-catalogo-fiscal-produtos.md|fase-4|deepseek/deepseek-v4-pro#max|
 |mercurio-detalha-plano|4949961|$1.4788|2026-12-28T20:49:07-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
+|marte-implementa-plano|245366646*|$10.8110|2026-12-29T10:45:53-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
+|marte-implementa-plano|26820006|$0.2431|2026-12-29T11:00:55-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|

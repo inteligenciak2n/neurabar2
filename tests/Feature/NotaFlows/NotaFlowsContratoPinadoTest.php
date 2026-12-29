@@ -77,7 +77,7 @@ class NotaFlowsContratoPinadoTest extends TestCase
 
     public function test_rotas_que_exigem_chave_tem_idempotency_key_no_spec(): void
     {
-        $this->assertCount(11, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+        $this->assertCount(12, NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
 
         $specs = [
             'v1.yaml' => $this->spec('v1.yaml'),
@@ -94,9 +94,29 @@ class NotaFlowsContratoPinadoTest extends TestCase
                 $this->assertIsArray($paths);
 
                 foreach ($paths as $caminhoSpec => $operacoesSpec) {
-                    if ($this->normalizarPlaceholders((string) $caminhoSpec) === $alvo
-                        && is_array($operacoesSpec)
-                        && is_array($operacoesSpec['post'] ?? null)) {
+                    if (! is_array($operacoesSpec) || ! is_array($operacoesSpec['post'] ?? null)) {
+                        continue;
+                    }
+
+                    $normalizado = $this->normalizarPlaceholders((string) $caminhoSpec);
+                    $casa = $normalizado === $alvo;
+
+                    if (! $casa && $alvo === '/v1/nfce' && $normalizado === '/v1/{}') {
+                        // POST /v1/{tipo} cobre /v1/nfce quando o parâmetro tipo inclui nfce.
+                        $tipo = null;
+
+                        foreach ($operacoesSpec['parameters'] ?? [] as $parametro) {
+                            if (is_array($parametro) && ($parametro['name'] ?? null) === 'tipo') {
+                                $tipo = $parametro;
+                                break;
+                            }
+                        }
+
+                        $casa = is_array($tipo)
+                            && in_array('nfce', $tipo['schema']['enum'] ?? [], true);
+                    }
+
+                    if ($casa) {
                         $post = $operacoesSpec['post'];
                         $spec = $specCandidato;
                         break 2;

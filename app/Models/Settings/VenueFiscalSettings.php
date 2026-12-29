@@ -3,6 +3,7 @@
 namespace App\Models\Settings;
 
 use App\Concerns\BelongsToVenue;
+use App\Enums\GatilhoEmissao;
 use App\Enums\PerfilTributario;
 use App\Models\Concerns\HasOperationalConnection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -55,6 +56,8 @@ class VenueFiscalSettings extends Model
             'csc_configurado_em' => 'datetime',
             'origem_padrao' => 'integer',
             'perfil_tributario_padrao' => PerfilTributario::class,
+            'nfce_gatilho_salao' => GatilhoEmissao::class,
+            'nfce_gatilho_delivery' => GatilhoEmissao::class,
         ];
     }
 }
