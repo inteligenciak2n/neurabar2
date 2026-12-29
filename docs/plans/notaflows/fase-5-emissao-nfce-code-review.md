@@ -84,3 +84,16 @@ Nenhum outro achado. Não há achados abertos.
 1. **Smoke real G2** (gate humano da Sol): rodar `notaflows:smoke-emissao <venue> --confirmo-homologacao` quando emitente+certificado A1+CSC estiverem ativos em homologação (destrava com a conversão Cardinal — RD19); confirmar `estado=pendente`, `replay=true`; se o provedor recusar `tPag 05`, repetir com `--tpag-table-credit=99` e ajustar `NOTA_FLOWS_TPAG_TABLE_CREDIT` (escape). Atualizar então a linha do smoke real na seção 8/11 da spec.
 2. **Experimentos de remoção** (spec §12.3 a–h) ficam pendentes de execução descartável em uma futura re-revisão, se a Sol quiser o nível de prova completo do protocolo de nível "grande".
 3. Merge do épico para a main permanece decisão humana (fora do escopo desta revisão).
+
+## 7. Fechamento do smoke real (G2) — 2026-12-29
+
+Revisão de fechamento do critério "Smoke real em homologação" (antes pendência externa/humana). A Sol executou o gate G2 contra a homologação (driver real, venue da Cardinal fiscalmente ativo):
+
+- Comando: `vendor/bin/sail artisan notaflows:smoke-emissao 01a29da1-30c8-7232-9e41-cd425a93927f --confirmo-homologacao`.
+- Resultado: **exit 0**, `estado: pendente`, `referencia: 01a2c231-17b4-732c-9a7f-3d611f2c04e5`, `ambiente: homologacao`, `replay: true` (replay com a mesma chave/corpo, sem duplicar).
+- `tPag 05` (Crédito Loja) **aceito pelo provedor** → RD12 confirmada na prática (sem necessidade do escape `99`).
+- Saída sem segredos/payload (fail-closed do comando preservado).
+
+Veredito consolidado: **aderente — `Implementada`, sem achados abertos**. O critério do smoke foi marcado cumprido na spec (seção 8) com a evidência acima, e a coluna Evidência da seção 11 (linha "Smoke real `pendente` + RD12 fechada") foi preenchida. Roadmap §6 RD12 atualizada para `fechada: table_credit=05 (aceite confirmado no smoke G2 2026-12-29)`.
+
+Pendências remanescentes: apenas as dívidas registradas na spec (D-1 destinatário/CPF; D-2 pagamento consolidado de mesa/excedente retido; D-3 reemissão pós-rejeição SEFAZ — fase-6; D-4 contingência offline; D-5 `numero_item`/`informacoes_complementares`), nenhuma bloqueante para esta fase.

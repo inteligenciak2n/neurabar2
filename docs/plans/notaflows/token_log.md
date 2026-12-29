@@ -33,3 +33,4 @@
 |marte-implementa-plano|245366646*|$10.8110|2026-12-29T10:45:53-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|26820006|$0.2431|2026-12-29T11:00:55-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|3906414|$0.2088|2026-12-29T11:12:26-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|2500413|$0.0713|2026-12-29T11:27:28-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|

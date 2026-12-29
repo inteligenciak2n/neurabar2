@@ -91,7 +91,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD9 | **Cobrança atacado entra no roadmap** como fase pós-MLP (consumo, faturas, dívidas, teto, repasse) | confirmada |
 | RD10 | Credenciais delegadas e segredos de webhook por venue armazenados com criptografia Laravel (`Crypt`); perda de segredo resolvida por rotação (credencial) ou recriação (webhook) | proposta |
 | RD11 | `FiscalNote` (conexão operacional do venue) rastreia referência/tipo/estado/ambiente e vínculos com pedido; mapeamento venue↔organização NotaFlows na conexão `saas` | proposta |
-| RD12 | Mapeamento `PaymentMethod` → `tPag` SEFAZ: cash=01, credit_card=03, debit_card=04, **pix=17 (confirmado pela doc pública)**; table_credit=05 (Crédito Loja) com escape `notaflows.tpag_table_credit` | fechada: table_credit=05 (escape por config; aceitação pelo provedor validada no smoke G2) |
+| RD12 | Mapeamento `PaymentMethod` → `tPag` SEFAZ: cash=01, credit_card=03, debit_card=04, **pix=17 (confirmado pela doc pública)**; table_credit=05 (Crédito Loja) com escape `notaflows.tpag_table_credit` | fechada: table_credit=05 (aceite confirmado no smoke G2 2026-12-29; escape por config) |
 | RD13 | `Idempotency-Key` = `{venue}:{pedido}:{tentativa}` (compatível com `^[A-Za-z0-9._:-]{8,128}$`); reemissão após rejeição usa nova chave (replay 200 com `Idempotent-Replay: true` tolerado) | proposta |
 | RD14 | Bloqueios da NotaFlows (inadimplência/teto) viram estado visível no painel do venue, sem tentativa de bypass | confirmada |
 | RD15 | Cadastros NotaFlows `/clientes` e `/produtos` **fora do MLP**: emissão envia itens e destinatário inline (NFCe sem destinatário é válida); cadastros ficam como fase futura, se o painel/checklist exigir | proposta (nova) |

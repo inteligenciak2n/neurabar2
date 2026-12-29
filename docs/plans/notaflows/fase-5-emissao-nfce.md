@@ -639,7 +639,7 @@ T5.1 ──▶ T5.2 ──▶ T5.3 ──┐
 - [x] Migrations reversíveis e models protegidos — verificação: `vendor/bin/sail artisan test --compact --filter='FiscalNoteMigrationTest|FiscalNoteModelTest'` → 7 verdes.
 - [x] Controle negativo das proteções críticas (claim atômico, `afterCommit`, restauração de contexto, regra de nota viva/`referencia`, `$fillable`) — verificação: cada teste da coluna "Controle negativo" falha no experimento de remoção da proteção (protocolo de revisão, item 3); lista em `FiscalNote*Test`/`EmitirNfce*Test`.
 - [x] Smoke de comando fail-closed — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlowsSmokeEmissaoCommandTest` → 5 verdes.
-- [ ] Smoke real em homologação (`pendente` + replay; `tPag 05`/`99`; RD12 fechada no roadmap) — verificação: `vendor/bin/sail artisan notaflows:smoke-emissao <venue> --confirmo-homologacao` → `estado=pendente`, `replay=true` (**pendência externa** se não houver certificado ativo).
+- [x] Smoke real em homologação (`pendente` + replay; `tPag 05` aceito; RD12 fechada no roadmap) — verificação executada (G2, 2026-12-29, driver real): `vendor/bin/sail artisan notaflows:smoke-emissao 01a29da1-30c8-7232-9e41-cd425a93927f --confirmo-homologacao` → exit 0, `estado=pendente`, `referencia=01a2c231-17b4-732c-9a7f-3d611f2c04e5`, `ambiente=homologacao`, `replay=true`; saída sem segredos.
 - [x] Regressão das fases 1–4 e 9 — verificação: `vendor/bin/sail artisan test --compact --filter=NotaFlows` e `vendor/bin/sail artisan test --compact --filter='CatalogoFiscal|OrderItemSnapshotFiscal|MontarSnapshotFiscal|TributacaoItemMontador'` → sem falhas.
 - [x] Suíte completa e estilo — verificação: `vendor/bin/sail artisan test --compact` → verde e `vendor/bin/sail bin pint --dirty --format agent` → sem alterações pendentes.
 - [x] Documentação atualizada — verificação: roadmap §6 RD12 marcada `fechada` e §11 fase-5 com status da revisão; `grep -n "RD12" docs/plans/notaflows/notaflows-roadmap.md` mostra o novo estado.
@@ -720,7 +720,7 @@ Armadilhas de `armadilhas.md` aplicáveis: P1/P2 (estado × `sync`), P3 (callbac
 | Selo de estado no pagamento | T5.8 | `PaymentController::show` | `PaymentFiscalSeloTest::test_pagamento_show_expoe_estado_da_nota_somente_leitura` | `FiscalNoteDashboardTest|PaymentFiscalSeloTest|FiscalNotesTraducoesTest` → 8 passed (949 assertions) |
 | Traduções en/es/pt | T5.8 | `FiscalNotes.json` ×3 | `FiscalNotesTraducoesTest::test_todos_os_codigos_tem_traducao_em_en_es_pt` | `FiscalNoteDashboardTest|PaymentFiscalSeloTest|FiscalNotesTraducoesTest` → 8 passed (949 assertions) |
 | Smoke fail-closed e saída sem segredo | T5.9 | `NotaFlowsSmokeEmissaoCommand` | `NotaFlowsSmokeEmissaoCommandTest::test_recusa_sem_confirmacao`, `::test_saida_nao_contem_segredo_nem_payload`, `::test_emite_e_confirma_replay_com_fake` | `NotaFlowsSmokeEmissaoCommandTest` → 5 passed (35 assertions) |
-| Smoke real `pendente` + RD12 fechada | T5.9 | comando em homologação | `notaflows:smoke-emissao` (execução real) | _(preenchida na revisão; pendência externa)_ |
+| Smoke real `pendente` + RD12 fechada | T5.9 | comando em homologação | `notaflows:smoke-emissao` (execução real) | G2 (2026-12-29, driver real): `notaflows:smoke-emissao 01a29da1-30c8-7232-9e41-cd425a93927f --confirmo-homologacao` → exit 0, `estado=pendente`, `referencia=01a2c231-17b4-732c-9a7f-3d611f2c04e5`, `ambiente=homologacao`, `replay=true`; tPag `05` aceito pelo provedor (RD12 confirmada); saída sem segredos |
 
 ## 12. Protocolo de revisão
 
