@@ -34,3 +34,4 @@
 |marte-implementa-plano|26820006|$0.2431|2026-12-29T11:00:55-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|3906414|$0.2088|2026-12-29T11:12:26-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|2500413|$0.0713|2026-12-29T11:27:28-03:00|docs/plans/notaflows/fase-5-emissao-nfce.md|fase-5|deepseek/deepseek-v4-pro#max|
+|mercurio-detalha-plano|4490298|$1.9800|2026-12-29T11:56:04-03:00|docs/plans/notaflows/fase-6-sincronizacao-webhook.md|fase-6|deepseek/deepseek-v4-pro#max|
