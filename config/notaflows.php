@@ -83,6 +83,46 @@ return [
         explode(',', strtolower((string) env('NOTA_FLOWS_DOMINIOS_EMAIL_REPRESENTANTE', ''))),
     ))),
 
+    // Webhook público por vínculo/transferência (fase-6, D1-D4, D12).
+    'webhook' => [
+        'base_url' => env('NOTA_FLOWS_WEBHOOK_BASE_URL'),
+
+        'eventos' => [
+            'nota.autorizada',
+            'nota.rejeitada',
+            'nota.denegada',
+            'nota.cancelada',
+            'nota.erro',
+            'nota.em_contingencia',
+            'certificado.vencendo',
+        ],
+
+        'tolerancia_segundos' => 300,
+
+        'max_corpo_bytes' => 262144,
+
+        'limite_por_minuto' => 600,
+    ],
+
+    // Polling de reconciliação de notas (fase-6, D9).
+    'sincronizacao' => [
+        'lote_venues' => 20,
+        'lote_notas' => 15,
+        'intervalo_base' => 60,
+        'primeira_consulta' => 120,
+        'teto_sem_webhook' => 300,
+        'teto_com_webhook' => 3600,
+        'teto_contingencia' => 1800,
+        'teto_indeterminada' => 3600,
+        'vida_maxima_segundos' => 604800,
+    ],
+
+    // Download de XML/PDF sob demanda (fase-6, D6).
+    'documentos' => [
+        'max_bytes' => 5242880,
+        'max_redirects' => 2,
+    ],
+
     // Polling de pedidos de transferência (D8/D7).
     'transferencia' => [
         'intervalo_solicitada' => 300,

@@ -187,6 +187,7 @@ final class RetomarProvisionamentoPosTransferenciaNotaFlowsAction
             'venue_aberta_id' => null,
             'proxima_consulta_em' => null,
             'ultimo_erro_codigo' => null,
+            'webhook_segredo' => null,
         ])->save();
         $transferencia->refresh();
 

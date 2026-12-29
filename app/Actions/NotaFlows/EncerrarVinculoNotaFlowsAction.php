@@ -3,6 +3,7 @@
 namespace App\Actions\NotaFlows;
 
 use App\Enums\NotaFlowsVinculoEstado;
+use App\Enums\NotaFlowsWebhookEstado;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Models\NotaFlowsOrganizacao;
@@ -99,6 +100,10 @@ final class EncerrarVinculoNotaFlowsAction
                 'credencial_secret' => null,
                 'credencial_client_id' => null,
                 'rotacao_chave' => null,
+                'webhook_estado' => NotaFlowsWebhookEstado::Ausente,
+                'webhook_segredo' => null,
+                'webhook_referencia' => null,
+                'proxima_sincronizacao_em' => null,
             ])->save();
 
             if ($principalAntigo !== null) {

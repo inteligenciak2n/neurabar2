@@ -25,6 +25,7 @@ use App\Services\NotaFlows\NotaFlowsResposta;
 use Illuminate\Log\Logger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -153,9 +154,9 @@ class IniciarTransferenciaNotaFlowsActionTest extends TestCase
         $this->assertSame([
             'documento' => self::DOCUMENTO,
             'escopos' => config('notaflows.escopos_vinculo'),
+            'webhook_url' => 'https://neurabar.test/api/notaflows/webhooks/transferencias/'.$transferencia->id,
         ], $requisicoes[0]['corpo']);
         $this->assertSame('neurabar:transf:'.$venue->id.':'.self::DOCUMENTO.':1', $requisicoes[0]['chaveIdempotencia']);
-        $this->assertArrayNotHasKey('webhook_url', $requisicoes[0]['corpo']);
 
         $auditoria = AuditLog::query()->where('action', 'notaflows.transferencia.solicitada')->first();
         $this->assertNotNull($auditoria);
@@ -743,6 +744,119 @@ class IniciarTransferenciaNotaFlowsActionTest extends TestCase
         $this->assertSame(NotaFlowsTransferenciaEstado::Solicitada, $transferencia->estado);
         $this->assertSame(1, NotaFlowsTransferencia::query()->where('venue_id', $venue->id)->count());
         $this->assertSame([], $this->fake->requisicoes());
+    }
+
+    public function test_sem_base_url_nao_envia_webhook_url(): void
+    {
+        config(['notaflows.webhook.base_url' => null]);
+
+        $venue = $this->criarVenue();
+        $this->responderTransferencia('solicitada');
+
+        $transferencia = $this->action()->execute($venue, self::DOCUMENTO);
+
+        $this->assertFalse($transferencia->webhook_habilitado);
+        $requisicao = $this->fake->requisicoes()[0];
+        $this->assertArrayNotHasKey('webhook_url', $requisicao['corpo']);
+        $this->assertSame(['documento', 'escopos'], array_keys($requisicao['corpo']));
+    }
+
+    public function test_pedido_legado_nao_muda_corpo_do_repost(): void
+    {
+        config(['notaflows.webhook.base_url' => 'https://neurabar.test']);
+
+        $venue = $this->criarVenue();
+        $legado = NotaFlowsTransferencia::factory()->create([
+            'venue_id' => $venue->id,
+            'venue_aberta_id' => $venue->id,
+            'documento' => self::DOCUMENTO,
+            'tentativa' => 1,
+            'chave_idempotencia' => 'neurabar:transf:'.$venue->id.':'.self::DOCUMENTO.':1',
+            'estado' => NotaFlowsTransferenciaEstado::Pendente,
+            'proxima_consulta_em' => null,
+            'webhook_habilitado' => false,
+        ]);
+
+        $this->responderTransferencia('solicitada');
+
+        $resultado = $this->action()->execute($venue, self::DOCUMENTO);
+
+        $this->assertSame($legado->id, $resultado->id);
+        $this->assertFalse($resultado->webhook_habilitado);
+
+        $requisicao = $this->fake->requisicoes()[0];
+        $this->assertArrayNotHasKey('webhook_url', $requisicao['corpo']);
+        $this->assertSame(['documento', 'escopos'], array_keys($requisicao['corpo']));
+        $this->assertSame('neurabar:transf:'.$venue->id.':'.self::DOCUMENTO.':1', $requisicao['chaveIdempotencia']);
+    }
+
+    public function test_segredo_do_202_e_gravado_criptografado(): void
+    {
+        $segredo = 'SEGREDO-ASSINATURA-202-XYZ';
+
+        $venue = $this->criarVenue();
+        $this->responderTransferencia('solicitada', null, 202, ['segredo_assinatura' => $segredo]);
+
+        $transferencia = $this->action()->execute($venue, self::DOCUMENTO);
+
+        $this->assertSame($segredo, $transferencia->fresh()->webhook_segredo);
+        $this->assertArrayNotHasKey('webhook_segredo', $transferencia->fresh()->toArray());
+
+        $cru = DB::connection('saas')->table('notaflows_transferencias')->where('id', $transferencia->id)->value('webhook_segredo');
+        $this->assertIsString($cru);
+        $this->assertNotSame($segredo, $cru);
+        $this->assertStringNotContainsString($segredo, $cru);
+        $this->assertSame($segredo, Crypt::decryptString($cru));
+    }
+
+    public function test_replay_sem_segredo_nao_falha_e_nao_apaga(): void
+    {
+        $venue = $this->criarVenue();
+        $existente = NotaFlowsTransferencia::factory()->create([
+            'venue_id' => $venue->id,
+            'venue_aberta_id' => $venue->id,
+            'documento' => self::DOCUMENTO,
+            'tentativa' => 1,
+            'chave_idempotencia' => 'neurabar:transf:'.$venue->id.':'.self::DOCUMENTO.':1',
+            'estado' => NotaFlowsTransferenciaEstado::Pendente,
+            'proxima_consulta_em' => null,
+            'webhook_habilitado' => true,
+        ]);
+        $existente->forceFill(['webhook_segredo' => 'SEGREDO-EXISTENTE-XYZ'])->save();
+
+        $this->responderTransferencia('solicitada', null, 200, []);
+
+        $resultado = $this->action()->execute($venue, self::DOCUMENTO);
+
+        $this->assertSame('SEGREDO-EXISTENTE-XYZ', $resultado->fresh()->webhook_segredo);
+        $this->assertSame(NotaFlowsTransferenciaEstado::Solicitada, $resultado->fresh()->estado);
+    }
+
+    public function test_503_webhooks_chave_ausente_usa_backoff(): void
+    {
+        $agora = Carbon::parse('2026-12-28 12:00:00');
+        Carbon::setTestNow($agora);
+
+        $venue = $this->criarVenue();
+
+        $this->fake->responder('POST', '/v1/transferencias', new NotaFlowsServidorException(
+            'NotaFlows 503 webhooks_chave_ausente.',
+            503,
+            'webhooks_chave_ausente',
+        ));
+
+        try {
+            $this->action()->execute($venue, self::DOCUMENTO);
+            $this->fail('Esperava NotaFlowsServidorException.');
+        } catch (NotaFlowsServidorException $e) {
+            $this->assertSame('webhooks_chave_ausente', $e->codigo());
+        }
+
+        $transferencia = NotaFlowsTransferencia::query()->where('venue_id', $venue->id)->firstOrFail();
+        $this->assertSame('webhooks_chave_ausente', $transferencia->ultimo_erro_codigo);
+        $this->assertSame(1, $transferencia->falhas_consecutivas);
+        $this->assertTrue($transferencia->proxima_consulta_em->equalTo($agora->copy()->addSeconds(60)));
+        $this->assertArrayHasKey('webhook_url', $this->fake->requisicoes()[0]['corpo']);
     }
 
     public function test_estado_desconhecido_no_post_falha_fechado(): void

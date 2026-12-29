@@ -246,6 +246,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(10, 3)->by('phone:'.$this->normalizePhoneForRateLimit((string) $request->input('phone'))),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
         ]);
+
+        RateLimiter::for('notaflows-webhook', function (Request $request) {
+            $origem = $request->route('vinculo') ?? $request->route('transferencia') ?? 'desconhecido';
+            $limite = (int) config('notaflows.webhook.limite_por_minuto', 600);
+
+            return Limit::perMinute(max(1, $limite))
+                ->by('notaflows-webhook:'.$origem.'|'.$request->ip());
+        });
     }
 
     /**

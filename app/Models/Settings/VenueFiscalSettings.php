@@ -53,6 +53,7 @@ class VenueFiscalSettings extends Model
             'emitente_cadastrado_em' => 'datetime',
             'certificado_valido_ate' => 'date',
             'certificado_enviado_em' => 'datetime',
+            'certificado_alerta_vencimento_em' => 'datetime',
             'csc_configurado_em' => 'datetime',
             'origem_padrao' => 'integer',
             'perfil_tributario_padrao' => PerfilTributario::class,

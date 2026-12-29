@@ -9,6 +9,7 @@ use App\Exceptions\NotaFlows\NotaFlowsConflitoException;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Exceptions\NotaFlows\NotaFlowsValidacaoException;
+use App\Jobs\NotaFlows\RegistrarWebhookNotaFlowsJob;
 use App\Models\NotaFlowsOrganizacao;
 use App\Models\NotaFlowsTransferencia;
 use App\Models\Tenant\Venue;
@@ -40,6 +41,8 @@ final class ProvisionarOrganizacaoNotaFlowsAction
         $validado = $this->validarEntrada($venue, $usuarioInicial);
         $lock = Cache::lock('notaflows:vinculo:'.$venue->id, 60);
         $adquiriu = false;
+        $resultado = null;
+        $despachar = false;
 
         try {
             try {
@@ -110,12 +113,19 @@ final class ProvisionarOrganizacaoNotaFlowsAction
                 throw $e;
             }
 
-            return $vinculo;
+            $resultado = $vinculo;
+            $despachar = true;
         } finally {
             if ($adquiriu) {
                 $lock->release();
             }
         }
+
+        if ($despachar && $resultado !== null) {
+            RegistrarWebhookNotaFlowsJob::dispatch((string) $resultado->id);
+        }
+
+        return $resultado;
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Http\Controllers\DirectPrint\DashboardController as DirectPrintDashboard
 use App\Http\Controllers\DirectWaiter\DashboardController as DirectWaiterDashboardController;
 use App\Http\Controllers\Finance\DashboardController as FinanceDashboardController;
 use App\Http\Controllers\FiscalNote\DashboardController as FiscalNoteDashboardController;
+use App\Http\Controllers\FiscalNote\NotaDocumentoController;
 use App\Http\Controllers\FiscalNote\NotasController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Kitchen\KdsController;
@@ -186,6 +187,9 @@ Route::middleware([
         Route::post('/comandas/{attendance}/emitir', [NotasController::class, 'emitir'])->name('emitir');
         Route::post('/notas/{fiscalNote}/reenviar', [NotasController::class, 'reenviar'])->name('reenviar');
         Route::post('/notas/{fiscalNote}/reemitir', [NotasController::class, 'reemitir'])->name('reemitir');
+        Route::post('/notas/{fiscalNote}/sincronizar', [NotasController::class, 'sincronizar'])->middleware('throttle:10,1')->name('notas.sincronizar');
+        Route::get('/notas/{fiscalNote}/xml', [NotaDocumentoController::class, 'xml'])->middleware('throttle:30,1')->name('notas.xml');
+        Route::get('/notas/{fiscalNote}/pdf', [NotaDocumentoController::class, 'pdf'])->middleware('throttle:30,1')->name('notas.pdf');
     });
     Route::get('/voice-command', [VoiceCommandDashboardController::class, 'index'])->name('voice-command.index')->middleware('module:voice_command');
     Route::get('/production', [ProductionDashboardController::class, 'index'])->name('production.index')->middleware(['module:production_dashboard', 'role:owner,general_manager,section_manager']);

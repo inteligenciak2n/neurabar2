@@ -57,6 +57,61 @@ class FiscalNoteFactory extends Factory
         ]);
     }
 
+    public function pendenteComReferencia(): static
+    {
+        return $this->state(fn (): array => [
+            'estado' => FiscalNoteEstado::Pendente,
+            'referencia' => fake()->uuid(),
+            'ambiente' => 'homologacao',
+            'status_provedor' => 'pendente',
+            'enviada_em' => now(),
+            'motivo_codigo' => null,
+            'motivo_detalhe' => null,
+        ]);
+    }
+
+    public function autorizada(): static
+    {
+        return $this->state(fn (): array => [
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => fake()->uuid(),
+            'ambiente' => 'homologacao',
+            'status_provedor' => 'autorizada',
+            'chave_acesso' => str_repeat('1', 44),
+            'numero' => fake()->numberBetween(1, 9999),
+            'protocolo' => '135240000000001',
+            'codigo_status' => 100,
+            'motivo_provedor' => null,
+            'autorizada_em' => now(),
+            'documento_xml' => true,
+            'documento_pdf' => true,
+            'enviada_em' => now()->subMinute(),
+            'sincronizada_em' => now(),
+            'proxima_sincronizacao_em' => null,
+            'motivo_codigo' => null,
+            'motivo_detalhe' => null,
+        ]);
+    }
+
+    public function rejeitada(): static
+    {
+        return $this->state(fn (): array => [
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'referencia' => fake()->uuid(),
+            'ambiente' => 'homologacao',
+            'status_provedor' => 'rejeitada',
+            'codigo_status' => 204,
+            'motivo_provedor' => 'Rejeição: Duplicidade de NF-e',
+            'enviada_em' => now()->subMinute(),
+            'sincronizada_em' => now(),
+            'proxima_sincronizacao_em' => null,
+            'documento_xml' => false,
+            'documento_pdf' => false,
+            'motivo_codigo' => null,
+            'motivo_detalhe' => null,
+        ]);
+    }
+
     public function bloqueada(string $motivo): static
     {
         return $this->state(fn (): array => [

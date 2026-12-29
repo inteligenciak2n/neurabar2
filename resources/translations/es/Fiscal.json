@@ -50,5 +50,6 @@
     "CSC code": "Código del CSC",
     "Set CSC": "Definir CSC",
     "Catalog fiscal": "Catálogo fiscal",
-    "Catalog fiscal: :count items pending": "Catálogo fiscal: :count artículos pendientes"
+    "Catalog fiscal: :count items pending": "Catálogo fiscal: :count artículos pendientes",
+    "Digital certificate expiring": "Certificado digital por vencer"
 }

@@ -2,6 +2,7 @@
 
 namespace App\Contracts\NotaFlows;
 
+use App\Services\NotaFlows\NotaFlowsArquivo;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
 use App\Services\NotaFlows\NotaFlowsResposta;
 
@@ -37,4 +38,19 @@ interface NotaFlowsContract
         array $consulta = [],
         array $multipart = [],
     ): NotaFlowsResposta;
+
+    /**
+     * GET binário (XML/PDF) sob o principal informado (T6.1, D6).
+     *
+     * Segue no máximo `notaflows.documentos.max_redirects` redirects https,
+     * sem reenviar `Authorization` para host diferente do original.
+     *
+     * @param  list<string>  $tiposAceitos  content-types base aceitos (ex.: application/xml)
+     */
+    public function baixar(
+        NotaFlowsPrincipal $principal,
+        string $caminho,
+        array $tiposAceitos,
+        int $maxBytes,
+    ): NotaFlowsArquivo;
 }

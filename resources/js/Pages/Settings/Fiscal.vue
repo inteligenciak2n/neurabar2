@@ -29,6 +29,10 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    certificadoAlerta: {
+        type: String,
+        default: null,
+    },
     csc_configurado: {
         type: Boolean,
         default: false,
@@ -165,6 +169,14 @@ const submitCsc = () => {
                 class="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
                 {{ generalError }}
+            </div>
+
+            <div
+                v-if="certificadoAlerta"
+                class="rounded-md border border-warm-gold bg-warm-gold/20 px-4 py-3 text-sm text-ocean-deep"
+                data-certificado-alerta
+            >
+                {{ __('Digital certificate expiring') }}
             </div>
 
             <div

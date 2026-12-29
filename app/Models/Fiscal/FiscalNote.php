@@ -40,6 +40,16 @@ class FiscalNote extends Model
             'enviada_em' => 'datetime',
             'tentativa' => 'integer',
             'tentativas_envio' => 'integer',
+            'numero' => 'integer',
+            'codigo_status' => 'integer',
+            'autorizada_em' => 'datetime',
+            'cancelada_em' => 'datetime',
+            'documento_xml' => 'boolean',
+            'documento_pdf' => 'boolean',
+            'sincronizada_em' => 'datetime',
+            'proxima_sincronizacao_em' => 'datetime',
+            'tentativas_sync' => 'integer',
+            'sincronizacao_expirada_em' => 'datetime',
         ];
     }
 

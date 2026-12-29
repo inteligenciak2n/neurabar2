@@ -113,7 +113,7 @@ class EmailTitularVenueNotaFlowsTest extends TestCase
         $vinculo = $this->action()->execute($venue);
 
         $this->assertNotNull($vinculo->organizacao_uuid);
-        $this->assertCount(2, $this->fake->requisicoes());
+        $this->assertCount(3, $this->fake->requisicoes());
     }
 
     public function test_lista_vazia_desliga_validacao(): void
@@ -129,7 +129,7 @@ class EmailTitularVenueNotaFlowsTest extends TestCase
         $vinculo = $this->action()->execute($venue);
 
         $this->assertNotNull($vinculo->organizacao_uuid);
-        $this->assertCount(2, $this->fake->requisicoes());
+        $this->assertCount(3, $this->fake->requisicoes());
     }
 
     public function test_comparacao_case_insensitive_e_dominio_exato(): void
@@ -157,7 +157,7 @@ class EmailTitularVenueNotaFlowsTest extends TestCase
         $vinculo = $this->action()->execute($venueSubdominio);
 
         $this->assertNotNull($vinculo->organizacao_uuid);
-        $this->assertCount(2, $this->fake->requisicoes());
+        $this->assertCount(3, $this->fake->requisicoes());
     }
 
     public function test_422_email_dominio_incrementa_tentativa_e_zera_corpo(): void

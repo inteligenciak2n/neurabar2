@@ -33,7 +33,7 @@ class ReemitirNfceActionTest extends TestCase
         $venue = $this->criarVenueComFiscal();
         $atendimento = $this->criarComandaFechadaPaga($venue);
         $nota = $this->criarNota($venue, $atendimento, [
-            'estado' => FiscalNoteEstado::Pendente,
+            'estado' => FiscalNoteEstado::Autorizada,
             'referencia' => (string) Str::uuid(),
         ]);
 
@@ -46,6 +46,30 @@ class ReemitirNfceActionTest extends TestCase
 
         $this->assertSame(1, FiscalNote::withoutGlobalScopes()->count());
         $this->assertCount(0, $this->fake->requisicoes());
+    }
+
+    public function test_reemite_apos_rejeitada_com_referencia(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+        $rejeitada = $this->criarNota($venue, $atendimento, [
+            'tentativa' => 1,
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'referencia' => (string) Str::uuid(),
+            'motivo_provedor' => 'Rejeição: Duplicidade de NF-e',
+            'payload' => null,
+        ]);
+
+        $this->fake->responder('POST', '/v1/nfce', $this->respostaNfcePendente((string) Str::uuid()));
+
+        $nova = app(ReemitirNfceAction::class)->execute($rejeitada, (string) Str::uuid());
+
+        $this->assertSame(2, $nova->tentativa);
+        $this->assertSame(sprintf('%s:%s:2', $venue->id, $atendimento->id), $nova->chave_idempotencia);
+        $this->assertNotSame($rejeitada->chave_idempotencia, $nova->chave_idempotencia);
+        $this->assertSame(FiscalNoteEstado::Pendente, $nova->fresh()->estado);
+        $this->assertSame(FiscalNoteEstado::Rejeitada, $rejeitada->fresh()->estado);
+        $this->assertSame(2, FiscalNote::withoutGlobalScopes()->count());
     }
 
     public function test_recusa_com_nota_viva(): void

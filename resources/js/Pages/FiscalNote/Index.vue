@@ -4,13 +4,14 @@ import AppCard from '@/Components/AppCard.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEmptyState from '@/Components/AppEmptyState.vue';
 import AppPagination from '@/Components/AppPagination.vue';
-import { Link, router, usePoll } from '@inertiajs/vue3';
+import { Link, router, usePage, usePoll } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
 
 defineOptions({ name: 'FiscalNotes' });
 
 const __ = useTranslate();
+const page = usePage();
 
 const props = defineProps({
     notas: {
@@ -29,15 +30,34 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    certificadoAlerta: {
+        type: String,
+        default: null,
+    },
 });
 
 const aba = ref('notas');
 const estadoFiltro = ref(props.filtro ?? '');
 const acaoEmAndamento = ref(null);
 
-const estados = ['aguardando', 'enviando', 'pendente', 'bloqueada', 'bloqueada_provedor', 'recusada', 'falhou'];
+const estados = [
+    'aguardando',
+    'enviando',
+    'pendente',
+    'bloqueada',
+    'bloqueada_provedor',
+    'recusada',
+    'falhou',
+    'autorizada',
+    'rejeitada',
+    'denegada',
+    'cancelada',
+    'erro',
+    'em_contingencia',
+    'indeterminada',
+];
 const estadosComMensagem = ['bloqueada', 'bloqueada_provedor', 'recusada', 'falhou'];
-const estadosVivos = ['aguardando', 'enviando', 'pendente', 'bloqueada_provedor', 'falhou'];
+const estadosVivos = ['aguardando', 'enviando', 'pendente', 'bloqueada_provedor', 'falhou', 'em_contingencia', 'indeterminada'];
 
 const estadoTexto = {
     aguardando: 'Waiting',
@@ -47,6 +67,13 @@ const estadoTexto = {
     bloqueada_provedor: 'Blocked by provider',
     recusada: 'Rejected',
     falhou: 'Failed',
+    autorizada: 'Authorized',
+    rejeitada: 'Rejected by SEFAZ',
+    denegada: 'Denied',
+    cancelada: 'Cancelled',
+    erro: 'Error',
+    em_contingencia: 'In contingency',
+    indeterminada: 'Indeterminate',
 };
 
 const estadoCores = {
@@ -57,6 +84,13 @@ const estadoCores = {
     bloqueada_provedor: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
     recusada: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200',
     falhou: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+    autorizada: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+    rejeitada: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200',
+    denegada: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+    cancelada: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200',
+    erro: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+    em_contingencia: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
+    indeterminada: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
 };
 
 const notasLista = computed(() => props.notas?.data ?? []);
@@ -68,6 +102,17 @@ const temNotaViva = computed(() => notasLista.value.some((nota) => estadosVivos.
 const { start, stop } = usePoll(5000, {
     only: ['notas', 'contagens', 'semNota'],
 }, { autoStart: false });
+
+const chaveCopiada = ref(null);
+const erroFiscal = computed(() => {
+    const erro = page.props.errors?.fiscal;
+
+    if (Array.isArray(erro)) {
+        return erro[0] ?? null;
+    }
+
+    return erro ?? null;
+});
 
 onMounted(() => {
     if (temNotaViva.value) {
@@ -146,11 +191,57 @@ function reemitir(nota) {
         },
     });
 }
+
+function sincronizar(nota) {
+    acaoEmAndamento.value = nota.id;
+    router.post(route('fiscal-note.notas.sincronizar', nota.id), {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            acaoEmAndamento.value = null;
+        },
+    });
+}
+
+async function copiarChave(chave) {
+    if (!chave) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard?.writeText(chave);
+        chaveCopiada.value = chave;
+        setTimeout(() => {
+            if (chaveCopiada.value === chave) {
+                chaveCopiada.value = null;
+            }
+        }, 2000);
+    } catch {
+        chaveCopiada.value = null;
+    }
+}
 </script>
 
 <template>
     <AppLayout :title="__('Fiscal Notes')">
         <div class="space-y-4 p-4 sm:p-6">
+            <div
+                v-if="certificadoAlerta"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warm-gold bg-warm-gold/20 px-4 py-3 text-sm text-ocean-deep"
+                data-certificado-alerta
+            >
+                <span>{{ __('Digital certificate expiring') }}</span>
+                <Link :href="route('settings.fiscal.edit')" class="font-medium underline">
+                    {{ __('Go to fiscal settings') }}
+                </Link>
+            </div>
+
+            <div
+                v-if="erroFiscal"
+                class="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+                {{ __(erroFiscal, {}, 'FiscalNotes') }}
+            </div>
+
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="font-heading text-2xl font-bold text-ocean-deep dark:text-gray-100">
@@ -264,13 +355,68 @@ function reemitir(nota) {
                                 </li>
                             </ul>
 
+                            <p v-if="nota.numero" class="text-xs text-muted-foreground">
+                                {{ __('Number') }}: {{ nota.numero }}
+                            </p>
+
+                            <p v-if="nota.chave_acesso" class="break-all text-xs text-muted-foreground">
+                                {{ __('Access key') }}: {{ nota.chave_acesso }}
+                                <button
+                                    type="button"
+                                    class="ml-1 underline"
+                                    @click="copiarChave(nota.chave_acesso)"
+                                >
+                                    {{ chaveCopiada === nota.chave_acesso ? __('Copied') : __('Copy') }}
+                                </button>
+                            </p>
+
+                            <p
+                                v-if="nota.motivo_provedor"
+                                class="text-sm text-red-700 dark:text-red-300"
+                                data-motivo-provedor
+                            >
+                                {{ __('Provider reason') }}: {{ nota.motivo_provedor }}
+                            </p>
+
+                            <p v-if="nota.sincronizacao_expirada" class="text-xs text-amber-700 dark:text-amber-300">
+                                {{ __('Synchronization expired') }}
+                            </p>
+
                             <p v-if="nota.referencia" class="text-xs text-muted-foreground">
                                 {{ __('Reference') }}: {{ nota.referencia }}
                                 <span v-if="nota.ambiente">· {{ __('Environment') }}: {{ nota.ambiente }}</span>
                             </p>
                         </div>
 
-                        <div class="flex shrink-0 items-center gap-2">
+                        <div class="flex shrink-0 flex-wrap items-center gap-2">
+                            <a
+                                v-if="nota.acoes?.baixar && nota.documentos?.xml"
+                                :href="route('fiscal-note.notas.xml', nota.id)"
+                                download
+                                class="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm font-medium"
+                                :aria-label="__('Download XML')"
+                            >
+                                XML
+                            </a>
+                            <a
+                                v-if="nota.acoes?.baixar && nota.documentos?.pdf"
+                                :href="route('fiscal-note.notas.pdf', nota.id)"
+                                download
+                                class="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm font-medium"
+                                :aria-label="__('Download PDF')"
+                            >
+                                PDF
+                            </a>
+                            <AppButton
+                                v-if="nota.acoes?.sincronizar"
+                                size="sm"
+                                variant="secondary"
+                                :loading="acaoEmAndamento === nota.id"
+                                :disabled="acaoEmAndamento === nota.id"
+                                @click="sincronizar(nota)"
+                            >
+                                {{ __('Update') }}
+                            </AppButton>
                             <AppButton
                                 v-if="nota.acoes?.reenviar"
                                 size="sm"

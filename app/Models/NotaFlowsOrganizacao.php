@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\NotaFlowsVinculoEstado;
+use App\Enums\NotaFlowsWebhookEstado;
 use App\Models\Tenant\Venue;
 use Database\Factories\NotaFlowsOrganizacaoFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -36,10 +37,13 @@ class NotaFlowsOrganizacao extends Model
         'ultima_reconciliacao_em',
         'provisionado_em',
         'encerrado_em',
+        'webhook_estado',
+        'webhook_tentativa',
     ];
 
     protected $hidden = [
         'credencial_secret',
+        'webhook_segredo',
     ];
 
     protected function casts(): array
@@ -55,6 +59,13 @@ class NotaFlowsOrganizacao extends Model
             'encerrado_em' => 'datetime',
             'tentativa_credencial' => 'integer',
             'tentativa_organizacao' => 'integer',
+            'webhook_estado' => NotaFlowsWebhookEstado::class,
+            'webhook_segredo' => 'encrypted',
+            'webhook_tentativa' => 'integer',
+            'webhook_registrado_em' => 'datetime',
+            'webhook_verificado_em' => 'datetime',
+            'webhook_ultima_entrega_em' => 'datetime',
+            'proxima_sincronizacao_em' => 'datetime',
         ];
     }
 

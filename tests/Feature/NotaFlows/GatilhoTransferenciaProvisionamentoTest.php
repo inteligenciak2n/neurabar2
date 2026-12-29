@@ -145,11 +145,14 @@ class GatilhoTransferenciaProvisionamentoTest extends TestCase
         $this->assertSame([
             'documento' => self::DOCUMENTO,
             'escopos' => config('notaflows.escopos_vinculo'),
+            'webhook_url' => 'https://neurabar.test/api/notaflows/webhooks/transferencias/'.$transferencia->id,
         ], $requisicoes[1]['corpo']);
     }
 
-    public function test_corpo_do_post_nao_tem_webhook_url(): void
+    public function test_corpo_do_post_tem_webhook_url_quando_habilitado(): void
     {
+        config(['notaflows.webhook.base_url' => 'https://neurabar.test']);
+
         [$venue] = $this->criarVenueComOwner();
         $this->responderConflitoDuplicado();
         $this->responderTransferenciaSolicitada();
@@ -161,7 +164,35 @@ class GatilhoTransferenciaProvisionamentoTest extends TestCase
             $this->assertSame('organizacao_em_transferencia', $e->codigo());
         }
 
+        $transferencia = NotaFlowsTransferencia::query()->where('venue_id', $venue->id)->firstOrFail();
         $requisicao = $this->fake->requisicoes()[1];
+
+        $this->assertTrue($transferencia->webhook_habilitado);
+        $this->assertSame(
+            'https://neurabar.test/api/notaflows/webhooks/transferencias/'.$transferencia->id,
+            $requisicao['corpo']['webhook_url'] ?? null,
+        );
+    }
+
+    public function test_corpo_do_post_nao_tem_webhook_url(): void
+    {
+        config(['notaflows.webhook.base_url' => null]);
+
+        [$venue] = $this->criarVenueComOwner();
+        $this->responderConflitoDuplicado();
+        $this->responderTransferenciaSolicitada();
+
+        try {
+            $this->provisionar()->execute($venue);
+            $this->fail('Esperava NotaFlowsProvisionamentoException.');
+        } catch (NotaFlowsProvisionamentoException $e) {
+            $this->assertSame('organizacao_em_transferencia', $e->codigo());
+        }
+
+        $transferencia = NotaFlowsTransferencia::query()->where('venue_id', $venue->id)->firstOrFail();
+        $requisicao = $this->fake->requisicoes()[1];
+
+        $this->assertFalse($transferencia->webhook_habilitado);
         $this->assertArrayNotHasKey('webhook_url', $requisicao['corpo']);
         $this->assertStringNotContainsString('webhook_url', (string) json_encode($requisicao['corpo']));
         $this->assertSame(['documento', 'escopos'], array_keys($requisicao['corpo']));

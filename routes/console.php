@@ -31,3 +31,6 @@ Schedule::job(new GenerateInvoicesJob(now()->format('Y-m')))->monthlyOn(1, '00:0
 Schedule::command('notaflows:reconciliar')->dailyAt('06:00')->onOneServer()->withoutOverlapping();
 Schedule::command('notaflows:transferencias:acompanhar')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 Schedule::command('notaflows:retomar-emissoes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('notaflows:webhooks:verificar')->dailyAt('06:30')->onOneServer()->withoutOverlapping();
+Schedule::command('notaflows:webhooks:varrer')->everyTwoMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('notaflows:notas:sincronizar')->everyMinute()->onOneServer()->withoutOverlapping();

@@ -73,6 +73,7 @@ class NotaFlowsTransferenciasApiTest extends TestCase
             'expira_em' => '2026-12-31T12:00:00-03:00',
             'criada_em' => '2026-12-28T12:00:00-03:00',
             'encerrada_em' => null,
+            'segredo_assinatura' => null,
         ], $retorno);
 
         $requisicoes = $this->fake->requisicoes();
@@ -225,9 +226,9 @@ class NotaFlowsTransferenciasApiTest extends TestCase
         }
     }
 
-    public function test_segredo_assinatura_e_descartado(): void
+    public function test_segredo_assinatura_e_devolvido_somente_no_202(): void
     {
-        $segredo = 'SEGREDO-ASSINATURA-NAO-VAZA-XYZ';
+        $segredo = 'SEGREDO-ASSINATURA-202-XYZ';
 
         $this->fake->responder('POST', '/v1/transferencias', new NotaFlowsResposta(202, [
             'dados' => $this->recurso(),
@@ -236,8 +237,59 @@ class NotaFlowsTransferenciasApiTest extends TestCase
 
         $retorno = $this->api()->solicitar('neurabar:transf:venue-1:11222333000181:1', self::DOCUMENTO, ['notas:emitir']);
 
-        $this->assertArrayNotHasKey('segredo_assinatura', $retorno);
-        $this->assertStringNotContainsString($segredo, (string) json_encode($retorno));
+        $this->assertSame($segredo, $retorno['segredo_assinatura']);
+
+        $this->fake->responder('POST', '/v1/transferencias', new NotaFlowsResposta(
+            200,
+            ['dados' => $this->recurso(), 'segredo_disponivel' => false],
+            ['Idempotent-Replay' => 'true'],
+        ));
+
+        $replay = $this->api()->solicitar('neurabar:transf:venue-1:11222333000181:1', self::DOCUMENTO, ['notas:emitir']);
+
+        $this->assertNull($replay['segredo_assinatura']);
+        $this->assertStringNotContainsString($segredo, (string) json_encode($replay));
+    }
+
+    public function test_solicitar_envia_webhook_url_somente_quando_informado(): void
+    {
+        $uuid = (string) Str::uuid();
+
+        $this->fake->responder('POST', '/v1/transferencias', new NotaFlowsResposta(202, [
+            'dados' => $this->recurso(['uuid' => $uuid]),
+        ]));
+
+        $url = 'https://neurabar.test/api/notaflows/webhooks/transferencias/'.$uuid;
+        $retorno = $this->api()->solicitar('neurabar:transf:venue-1:11222333000181:1', self::DOCUMENTO, ['notas:emitir'], $url);
+
+        $this->assertArrayHasKey('webhook_url', $this->fake->requisicoes()[0]['corpo']);
+        $this->assertSame($url, $this->fake->requisicoes()[0]['corpo']['webhook_url']);
+
+        $this->fake->responder('POST', '/v1/transferencias', new NotaFlowsResposta(202, [
+            'dados' => $this->recurso(['uuid' => (string) Str::uuid()]),
+        ]));
+
+        $this->api()->solicitar('neurabar:transf:venue-1:11222333000181:2', self::DOCUMENTO, ['notas:emitir']);
+
+        $this->assertArrayNotHasKey('webhook_url', $this->fake->requisicoes()[1]['corpo']);
+        $this->assertSame($uuid, $retorno['uuid']);
+    }
+
+    public function test_webhook_url_http_recusada(): void
+    {
+        try {
+            $this->api()->solicitar(
+                'neurabar:transf:venue-1:11222333000181:1',
+                self::DOCUMENTO,
+                ['notas:emitir'],
+                'http://neurabar.test/api/notaflows/webhooks/transferencias/abc',
+            );
+            $this->fail('Esperava webhook_url_invalida.');
+        } catch (NotaFlowsRequisicaoInvalidaException $e) {
+            $this->assertSame('webhook_url_invalida', $e->codigo());
+        }
+
+        $this->assertSame([], $this->fake->requisicoes());
     }
 
     public function test_listar_limita_paginas(): void

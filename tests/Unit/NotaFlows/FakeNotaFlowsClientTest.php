@@ -7,8 +7,10 @@ use App\Exceptions\NotaFlows\NotaFlowsConflitoException;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsRequisicaoInvalidaException;
 use App\Services\NotaFlows\FakeNotaFlowsClient;
+use App\Services\NotaFlows\NotaFlowsArquivo;
 use App\Services\NotaFlows\NotaFlowsPrincipal;
 use App\Services\NotaFlows\NotaFlowsResposta;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -36,6 +38,36 @@ class FakeNotaFlowsClientTest extends TestCase
         $this->assertInstanceOf(FakeNotaFlowsClient::class, $contrato);
 
         return $contrato;
+    }
+
+    public function test_baixar_devolve_arquivo_programado_ou_falha(): void
+    {
+        $fake = $this->resolverFake();
+        $principal = NotaFlowsPrincipal::delegado('cliente-delegado-1', 'segredo-delegado-1', ['notas:consultar']);
+        $referencia = (string) Str::uuid();
+        $caminho = '/v1/nfce/'.$referencia.'/xml';
+
+        try {
+            $fake->baixar($principal, $caminho, ['application/xml'], 100);
+            $this->fail('Esperava fake_sem_resposta.');
+        } catch (NotaFlowsException $e) {
+            $this->assertSame('fake_sem_resposta', $e->codigo());
+        }
+
+        $fake->responderArquivo($caminho, new NotaFlowsArquivo('<xml/>', 'application/xml'));
+
+        $arquivo = $fake->baixar($principal, $caminho, ['application/xml'], 100);
+        $this->assertSame('<xml/>', $arquivo->conteudo);
+        $this->assertSame('application/xml', $arquivo->contentType);
+
+        $fake->responderArquivo($caminho, new NotaFlowsException('falha', null, 'servico_indisponivel', 'servico_indisponivel'));
+
+        try {
+            $fake->baixar($principal, $caminho, ['application/xml'], 100);
+            $this->fail('Esperava exceção programada.');
+        } catch (NotaFlowsException $e) {
+            $this->assertSame('servico_indisponivel', $e->codigo());
+        }
     }
 
     public function test_sem_resposta_programada_falha(): void
