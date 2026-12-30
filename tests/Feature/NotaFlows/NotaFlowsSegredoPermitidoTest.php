@@ -72,6 +72,8 @@ class NotaFlowsSegredoPermitidoTest extends TestCase
         $this->assertArrayHasKey('app/Actions/NotaFlows/EnviarCertificadoNotaFlowsAction.php', $conteudos);
         $this->assertArrayHasKey('app/Actions/NotaFlows/DefinirCscNotaFlowsAction.php', $conteudos);
         $this->assertArrayHasKey('app/Actions/NotaFlows/ConsultarSituacaoFiscalNotaFlowsAction.php', $conteudos);
+        $this->assertArrayHasKey('app/Actions/NotaFlows/TestarCertificadoNotaFlowsAction.php', $conteudos);
+        $this->assertArrayHasKey('app/Actions/NotaFlows/AlternarAmbienteEmitenteNotaFlowsAction.php', $conteudos);
         $this->assertArrayHasKey('app/Http/Controllers/Settings/VenueFiscalController.php', $conteudos);
 
         $this->assertSame([], $this->violacoesArquivosFiscais($conteudos));
@@ -92,7 +94,7 @@ class NotaFlowsSegredoPermitidoTest extends TestCase
     {
         $acoes = $this->acoesFiscais();
 
-        $this->assertCount(4, $acoes);
+        $this->assertCount(6, $acoes);
 
         foreach ($acoes as $caminho => $conteudo) {
             $this->assertStringContainsString('NotaFlowsCredencialResolver', $conteudo, "{$caminho} não usa NotaFlowsCredencialResolver.");
@@ -127,6 +129,8 @@ class NotaFlowsSegredoPermitidoTest extends TestCase
             'EnviarCertificadoNotaFlowsAction.php',
             'DefinirCscNotaFlowsAction.php',
             'ConsultarSituacaoFiscalNotaFlowsAction.php',
+            'TestarCertificadoNotaFlowsAction.php',
+            'AlternarAmbienteEmitenteNotaFlowsAction.php',
         ];
 
         foreach ($nomes as $nome) {

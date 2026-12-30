@@ -154,6 +154,24 @@ class SincronizarFiscalNoteActionTest extends TestCase
         $this->assertNull($nota->proxima_sincronizacao_em);
     }
 
+    public function test_motivo_de_gate_e_gravado_do_get(): void
+    {
+        $ctx = $this->prepararNota();
+        $motivo = 'producao_desabilitada: chave global de produção desligada';
+
+        $this->responder($ctx['referencia'], 'erro', [
+            'ambiente' => 'producao',
+            'motivo' => $motivo,
+            'codigo_status' => 500,
+        ]);
+
+        $nota = $this->action()->execute($ctx['referencia'], 'webhook')->fresh();
+
+        $this->assertSame(FiscalNoteEstado::Erro, $nota->estado);
+        $this->assertSame('producao', $nota->ambiente);
+        $this->assertSame($motivo, $nota->motivo_provedor);
+    }
+
     public function test_em_contingencia_nao_e_terminal_e_reagenda(): void
     {
         $ctx = $this->prepararNota();

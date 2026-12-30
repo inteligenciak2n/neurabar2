@@ -640,8 +640,8 @@ Definição de pronto: todos os critérios acima marcados **com evidência** pel
 
 | ID | Item | Dono/fase |
 |---|---|---|
-| D-1 | Edição do emitente após cadastrado (`PATCH /v1/emitentes/{ref}`; contrato com `PayloadGenerico`, campos a confirmar com a NotaFlows) | fase futura (pós-MLP) — dono: produto Neurabar |
-| D-2 | Substituir/revogar/testar certificado e renovação | fase-6 (webhook `certificado.vencendo`) + fase futura |
+| D-1 | Edição do emitente após cadastrado (`PATCH /v1/emitentes/{ref}`; contrato com `PayloadGenerico`, campos a confirmar com a NotaFlows) — **absorvido parcialmente pela fase-10**: somente o campo `ambiente` entra no PATCH; edição dos dados cadastrais continua fora | fase futura (pós-MLP) — dono: produto Neurabar |
+| D-2 | Substituir/revogar/testar certificado e renovação — **absorvido parcialmente pela fase-10**: somente `POST /v1/certificados/{ref}/testar`; substituir/revogar/renovação continuam fora | fase-6 (webhook `certificado.vencendo`) + fase futura |
 | D-3 | Preenchimento assistido do código IBGE (CEP/cidade) | fase futura (UX) |
 | D-4 | Regra "sem log de dados fiscais" é imposta só nas Actions/Controller fiscais (varredura por padrão), não em todo o código | aceita; revisar nas fases 5–7 |
 | D-5 | Tradução `pt-BR`/demais locales de `Fiscal.json` além de `en` | T3.8 cria `en` e `pt-BR`; demais locales na fase de i18n do projeto |

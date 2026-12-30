@@ -3,12 +3,14 @@
 namespace App\Services\NotaFlows;
 
 use App\Contracts\NotaFlows\NotaFlowsContract;
+use App\Enums\AmbienteFiscal;
 use App\Exceptions\NotaFlows\NotaFlowsProtocoloException;
 use App\Exceptions\NotaFlows\NotaFlowsRequisicaoInvalidaException;
 use Illuminate\Support\Str;
 
 /**
- * Chamadas das 7 rotas fiscais da fase-3 sob o principal delegado do venue (T3.1).
+ * Chamadas das rotas fiscais de configuração sob o principal delegado do venue
+ * (fases 3 e 10).
  *
  * Estado zero em memória; valida formato localmente antes de qualquer I/O;
  * nunca inclui corpo, PFX, senha ou CSC em mensagem de exceção.
@@ -176,6 +178,83 @@ final class NotaFlowsConfiguracaoFiscalApi
             $this->cliente->enviar($principal, 'GET', '/v1/certificados'),
             'listagem de certificados',
         );
+    }
+
+    /**
+     * Dispara o teste do certificado ativo contra a SEFAZ de homologação (T10.1).
+     *
+     * Sem `Idempotency-Key`: a rota não a exige e o cliente não repete
+     * automaticamente (retry manual na UI, D5).
+     *
+     * @return array{disponivel: ?bool, codigo_status: ?int, testado_em: ?string}
+     */
+    public function testarCertificado(NotaFlowsPrincipal $principal, string $certificadoReferencia): array
+    {
+        $this->validarPrincipal($principal);
+        $this->validarUuid($certificadoReferencia, 'certificadoReferencia');
+
+        $resposta = $this->cliente->enviar(
+            $principal,
+            'POST',
+            sprintf('/v1/certificados/%s/testar', $certificadoReferencia),
+            [],
+        );
+
+        $json = $resposta->json();
+        $dados = $json['dados'] ?? null;
+
+        if (! is_array($dados)) {
+            throw $this->respostaInvalida($resposta, 'teste de certificado sem dados.');
+        }
+
+        $disponivel = $dados['disponivel'] ?? null;
+        $codigoStatus = $dados['codigo_status'] ?? null;
+
+        return [
+            'disponivel' => is_bool($disponivel) ? $disponivel : null,
+            'codigo_status' => is_int($codigoStatus)
+                ? $codigoStatus
+                : (is_numeric($codigoStatus) ? (int) $codigoStatus : null),
+            'testado_em' => $this->textoOuNull($dados, 'testado_em'),
+        ];
+    }
+
+    /**
+     * Alterna somente o campo `ambiente` do emitente (T10.1, allow-list de um campo).
+     *
+     * @return array{referencia: string, ambiente: ?string, ativo: ?bool, csc_configurado: ?bool}
+     */
+    public function atualizarAmbienteEmitente(
+        NotaFlowsPrincipal $principal,
+        string $emitenteReferencia,
+        AmbienteFiscal $ambiente,
+    ): array {
+        $this->validarPrincipal($principal);
+        $this->validarUuid($emitenteReferencia, 'emitenteReferencia');
+
+        $resposta = $this->cliente->enviar(
+            $principal,
+            'PATCH',
+            sprintf('/v1/emitentes/%s', $emitenteReferencia),
+            ['ambiente' => $ambiente->value],
+        );
+
+        $recurso = $this->recurso($resposta);
+        $referencia = $this->referencia($resposta, $recurso);
+
+        if (strtolower($referencia) !== strtolower($emitenteReferencia)) {
+            throw $this->respostaInvalida($resposta, 'PATCH emitente devolveu referência divergente.');
+        }
+
+        $ativo = $recurso['ativo'] ?? null;
+        $cscConfigurado = $recurso['csc_configurado'] ?? null;
+
+        return [
+            'referencia' => $referencia,
+            'ambiente' => $this->textoOuNull($recurso, 'ambiente'),
+            'ativo' => is_bool($ativo) ? $ativo : null,
+            'csc_configurado' => is_bool($cscConfigurado) ? $cscConfigurado : null,
+        ];
     }
 
     public function definirCsc(
