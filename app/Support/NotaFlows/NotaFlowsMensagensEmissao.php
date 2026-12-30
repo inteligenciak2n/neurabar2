@@ -64,6 +64,8 @@ final class NotaFlowsMensagensEmissao
         'nota_ja_cancelada',
         'cancelamento_em_andamento',
         'cancelamento_recusado',
+        'documento_consumidor_invalido',
+        'documento_nao_editavel',
     ];
 
     /**
@@ -119,6 +121,8 @@ final class NotaFlowsMensagensEmissao
         'nota_ja_cancelada' => 'This NFC-e is already cancelled.',
         'cancelamento_em_andamento' => 'A cancellation is already in progress for this NFC-e.',
         'cancelamento_recusado' => 'The fiscal provider refused the cancellation.',
+        'documento_consumidor_invalido' => 'The customer tax id on this order is invalid. Correct it and reissue.',
+        'documento_nao_editavel' => 'The customer tax id can only be changed on a rejected note.',
     ];
 
     public static function paraCodigo(string $codigo): string

@@ -80,6 +80,27 @@ class FiscalNotesTraducoesTest extends TestCase
         }
     }
 
+    public function test_codigos_de_documento_do_consumidor_tem_traducao_nos_tres_locales(): void
+    {
+        $frases = [
+            'The customer tax id on this order is invalid. Correct it and reissue.',
+            'The customer tax id can only be changed on a rejected note.',
+        ];
+
+        foreach (['en', 'es', 'pt'] as $locale) {
+            $conteudo = json_decode(
+                (string) file_get_contents(resource_path("translations/{$locale}/FiscalNotes.json")),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+
+            foreach ($frases as $frase) {
+                $this->assertArrayHasKey($frase, $conteudo, "Frase ausente em {$locale}: {$frase}");
+                $this->assertNotSame('', trim((string) $conteudo[$frase]));
+            }
+        }
+    }
+
     public function test_todos_os_codigos_de_cancelamento_tem_traducao(): void
     {
         $arquivos = [];

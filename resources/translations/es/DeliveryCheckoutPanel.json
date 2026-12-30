@@ -63,5 +63,7 @@
     "Debit Card": "Tarjeta de débito",
     "Pix": "Pix",
     "Other": "Otros",
-    "This is a preview. Orders cannot be placed from here.": "Esta es una vista previa. No se pueden hacer pedidos desde aquí."
+    "This is a preview. Orders cannot be placed from here.": "Esta es una vista previa. No se pueden hacer pedidos desde aquí.",
+    "CPF/CNPJ on the invoice (optional)": "CPF/CNPJ en la nota (opcional)",
+    "Without a CPF/CNPJ the invoice is issued without identification": "Sin CPF/CNPJ la nota fiscal se emite sin identificación"
 }

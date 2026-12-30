@@ -113,7 +113,12 @@ class PlaceDeliveryOrderAction
             : null;
 
         $attendanceChannel = $this->createOrRetrieveAttendanceChannel($venue, $fulfillmentType);
-        $attendance = $this->createAttendance($venue, $attendanceChannel, $validated['customer']['name']);
+        $attendance = $this->createAttendance(
+            $venue,
+            $attendanceChannel,
+            $validated['customer']['name'],
+            $validated['customer_document'] ?? null,
+        );
         $order = $this->createOrderWithItems($venue, $attendance, $resolvedItems, $code);
 
         $this->createDeliveryOrderWithPaymentMethods(
@@ -145,12 +150,17 @@ class PlaceDeliveryOrderAction
         );
     }
 
-    private function createAttendance(Venue $venue, AttendanceChannel $attendanceChannel, string $customerName): Attendance
-    {
+    private function createAttendance(
+        Venue $venue,
+        AttendanceChannel $attendanceChannel,
+        string $customerName,
+        ?string $customerDocument = null,
+    ): Attendance {
         return Attendance::withoutGlobalScopes()->create([
             'venue_id' => $venue->id,
             'attendance_channel_id' => $attendanceChannel->id,
             'customer_identifier' => $customerName,
+            'customer_document' => $customerDocument,
             'status' => AttendanceStatus::Open,
         ]);
     }

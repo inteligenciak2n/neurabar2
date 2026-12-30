@@ -53,8 +53,26 @@ const fulfillmentType = ref(props.deliveryEnabled ? 'delivery' : 'pickup');
 
 const customerName = ref('');
 const customerPhone = ref('');
+const customerDocument = ref('');
 const lookingUpCustomer = ref(false);
 const customerFound = ref(false);
+
+function formatCustomerDocument(value) {
+    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 14);
+
+    if (digits.length <= 11) {
+        return digits
+            .replace(/^(\d{3})(\d)/, '$1.$2')
+            .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+            .replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+
+    return digits
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d)/, '$1-$2');
+}
 
 const otpReferenceId = ref(null);
 const otpCode = ref('');
@@ -380,6 +398,7 @@ async function submitOrder() {
         const payload = {
             fulfillment_type: fulfillmentType.value,
             customer: { name: customerName.value, phone: customerPhone.value },
+            customer_document: customerDocument.value.replace(/\D/g, '') || null,
             address: fulfillmentType.value === 'delivery' ? { ...address.value, save_address: saveAddress.value } : undefined,
             delivery_comment: deliveryComment.value || null,
             items: props.items.map((item) => ({
@@ -615,6 +634,22 @@ function close() {
                                 <p v-if="otpError" class="text-xs text-destructive">{{ otpError }}</p>
                             </div>
                             <p v-if="phoneVerified" class="text-xs text-green-700">{{ __('Phone verified! Your saved data was filled in.') }}</p>
+
+                            <div class="min-w-0 space-y-1">
+                                <input
+                                    :value="customerDocument"
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    data-customer-document-input
+                                    :placeholder="__('CPF/CNPJ on the invoice (optional)')"
+                                    :class="fieldClass"
+                                    @input="customerDocument = formatCustomerDocument($event.target.value)"
+                                />
+                                <p class="text-xs text-muted-foreground" data-customer-document-hint>
+                                    {{ __('Without a CPF/CNPJ the invoice is issued without identification') }}
+                                </p>
+                            </div>
                         </div>
 
                         <div v-if="fulfillmentType === 'pickup'" class="min-w-0 space-y-3">

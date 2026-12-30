@@ -217,6 +217,116 @@ class MontarEmissaoNfceActionTest extends TestCase
         $this->assertSame(CanalFiscal::Delivery, $montagemRetirada->canal);
     }
 
+    public function test_cpf_monta_destinatario_com_indicador_ie_9(): void
+    {
+        $venue = Venue::factory()->create();
+        $settings = $this->settings($venue);
+        $atendimento = $this->criarComanda($venue, [['preco' => '10.00']], [], [
+            'customer_identifier' => 'Mesa 5',
+            'customer_document' => '52998224725',
+        ]);
+
+        $payload = $this->action()->execute($atendimento, $settings)->payload;
+
+        $this->assertSame(
+            ['documento' => '52998224725', 'indicador_ie' => 9],
+            $payload['destinatario'],
+        );
+        $this->assertArrayNotHasKey('nome', $payload['destinatario']);
+        $this->assertArrayNotHasKey('endereco', $payload['destinatario']);
+        $this->assertArrayNotHasKey('inscricao_estadual', $payload['destinatario']);
+        $this->assertArrayNotHasKey('id_estrangeiro', $payload['destinatario']);
+    }
+
+    public function test_cnpj_monta_destinatario(): void
+    {
+        $venue = Venue::factory()->create();
+        $settings = $this->settings($venue);
+        $atendimento = $this->criarComanda($venue, [['preco' => '10.00']], [], [
+            'customer_document' => '11.222.333/0001-81',
+        ]);
+
+        $payload = $this->action()->execute($atendimento, $settings)->payload;
+
+        $this->assertSame(
+            ['documento' => '11222333000181', 'indicador_ie' => 9],
+            $payload['destinatario'],
+        );
+    }
+
+    public function test_delivery_inclui_nome_apenas_quando_valido(): void
+    {
+        $venue = Venue::factory()->create();
+        $settings = $this->settings($venue);
+
+        $valido = $this->criarComanda(
+            $venue,
+            [['preco' => '10.00']],
+            [],
+            ['customer_document' => '52998224725', 'customer_identifier' => 'Maria Silva'],
+            FulfillmentType::Delivery,
+        );
+        $this->assertSame(
+            ['documento' => '52998224725', 'indicador_ie' => 9, 'nome' => 'Maria Silva'],
+            $this->action()->execute($valido, $settings)->payload['destinatario'],
+        );
+
+        foreach (['A', '', '   ', str_repeat('a', 80)] as $nomeInvalido) {
+            $atendimento = $this->criarComanda(
+                $venue,
+                [['preco' => '10.00']],
+                [],
+                ['customer_document' => '52998224725', 'customer_identifier' => $nomeInvalido],
+                FulfillmentType::Delivery,
+            );
+            $destinatario = $this->action()->execute($atendimento, $settings)->payload['destinatario'];
+
+            $this->assertSame('52998224725', $destinatario['documento']);
+            $this->assertArrayNotHasKey('nome', $destinatario);
+        }
+
+        $salao = $this->criarComanda(
+            $venue,
+            [['preco' => '10.00']],
+            [],
+            ['customer_document' => '52998224725', 'customer_identifier' => 'Maria Silva'],
+        );
+        $this->assertArrayNotHasKey('nome', $this->action()->execute($salao, $settings)->payload['destinatario']);
+    }
+
+    public function test_sem_documento_nao_monta_destinatario(): void
+    {
+        $venue = Venue::factory()->create();
+        $settings = $this->settings($venue);
+        $atendimento = $this->criarComanda($venue, [['preco' => '10.00']], [], [
+            'customer_identifier' => 'Maria Silva',
+            'customer_document' => null,
+        ]);
+
+        $payload = $this->action()->execute($atendimento, $settings)->payload;
+
+        $this->assertArrayNotHasKey('destinatario', $payload);
+    }
+
+    public function test_documento_armazenado_invalido_bloqueia(): void
+    {
+        $venue = Venue::factory()->create();
+        $settings = $this->settings($venue);
+        $atendimento = $this->criarComanda($venue, [['preco' => '10.00']]);
+        Attendance::query()->whereKey($atendimento->id)->update(['customer_document' => '12345678901']);
+        $atendimento = $atendimento->fresh();
+        $this->assertSame('12345678901', $atendimento->customer_document);
+
+        try {
+            $this->action()->execute($atendimento, $settings);
+            $this->fail('Documento inválido deveria bloquear a montagem.');
+        } catch (EmissaoNfceBloqueadaException $e) {
+            $this->assertSame('documento_consumidor_invalido', $e->codigo());
+            $this->assertSame([], $e->detalhe());
+            $this->assertStringNotContainsString('12345678901', $e->getMessage());
+        }
+    }
+
     public function test_adicionais_somam_no_valor_unitario(): void
     {
         $venue = Venue::factory()->create();

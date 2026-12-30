@@ -201,6 +201,58 @@ class EmitirNfceActionTest extends TestCase
         $this->assertSame($requisicoes[0]['corpo'], $requisicoes[1]['corpo']);
     }
 
+    public function test_documento_invalido_bloqueia_sem_http(): void
+    {
+        $ctx = $this->preparar();
+        Attendance::query()->whereKey($ctx['attendance']->id)->update(['customer_document' => '12345678901']);
+
+        EmitirNfceJob::dispatch($ctx['venue']->id, $ctx['nota']->id);
+
+        $nota = $ctx['nota']->fresh();
+        $this->assertSame(FiscalNoteEstado::Bloqueada, $nota->estado);
+        $this->assertSame('documento_consumidor_invalido', $nota->motivo_codigo);
+        $this->assertNull($nota->motivo_detalhe);
+        $this->assertCount(0, $this->fake->requisicoes());
+        $this->assertStringNotContainsString('12345678901', (string) json_encode($nota->toArray()));
+    }
+
+    public function test_payload_gravado_contem_destinatario_e_replay_usa_o_mesmo_corpo(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $attendance = $this->criarComandaFechadaPaga($venue);
+        $attendance->update(['customer_document' => '52998224725']);
+        $nota = $this->criarNota($venue, $attendance);
+        $referencia = (string) Str::uuid();
+
+        $this->fake->responder('POST', '/v1/nfce', new NotaFlowsServidorException(
+            'NotaFlows 503 servico_indisponivel: fora do ar.',
+            503,
+            'servico_indisponivel',
+            'titulo',
+        ));
+        $this->fake->responder('POST', '/v1/nfce', $this->respostaNfcePendente($referencia));
+
+        EmitirNfceJob::dispatch($venue->id, $nota->id);
+
+        $nota = $nota->fresh();
+        $this->assertSame(['documento' => '52998224725', 'indicador_ie' => 9], $nota->payload['destinatario']);
+        $hashAntes = $nota->payload_hash;
+
+        $attendance->update(['customer_document' => '11222333000181']);
+
+        EmitirNfceJob::dispatch($venue->id, $nota->id);
+
+        $nota = $nota->fresh();
+        $this->assertSame(FiscalNoteEstado::Pendente, $nota->estado);
+        $this->assertSame($hashAntes, $nota->payload_hash);
+        $this->assertSame(['documento' => '52998224725', 'indicador_ie' => 9], $nota->payload['destinatario']);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertCount(2, $requisicoes);
+        $this->assertSame($requisicoes[0]['corpo'], $requisicoes[1]['corpo']);
+        $this->assertSame('52998224725', $requisicoes[1]['corpo']['destinatario']['documento']);
+    }
+
     public function test_dois_workers_enviam_uma_vez(): void
     {
         $ctx = $this->preparar();

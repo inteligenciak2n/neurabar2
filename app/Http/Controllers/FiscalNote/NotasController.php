@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\FiscalNote;
 
+use App\Actions\NotaFlows\AtualizarDocumentoConsumidorAction;
 use App\Actions\NotaFlows\ReemitirNfceAction;
 use App\Actions\NotaFlows\ReenviarEmissaoNfceAction;
 use App\Actions\NotaFlows\SincronizarFiscalNoteManualAction;
@@ -11,6 +12,7 @@ use App\Exceptions\NotaFlows\CancelamentoNfceNaoPermitidaException;
 use App\Exceptions\NotaFlows\EmissaoNfceNaoPermitidaException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\FiscalNote\AtualizarDocumentoConsumidorRequest;
 use App\Http\Requests\FiscalNote\CancelarNfceRequest;
 use App\Models\Fiscal\FiscalNote;
 use App\Models\Orders\Attendance;
@@ -58,6 +60,28 @@ final class NotasController extends Controller
             $action->execute($fiscalNote, (string) ($request->user()?->id ?? ''));
         } catch (EmissaoNfceNaoPermitidaException $e) {
             return $this->falhar($e, $request);
+        }
+
+        return redirect()->route('fiscal-note.index', [], 303);
+    }
+
+    public function atualizarDocumento(
+        FiscalNote $fiscalNote,
+        AtualizarDocumentoConsumidorRequest $request,
+        AtualizarDocumentoConsumidorAction $action,
+    ): RedirectResponse|JsonResponse {
+        try {
+            $action->execute(
+                $fiscalNote,
+                $request->validated('customer_document'),
+                (string) ($request->user()?->id ?? ''),
+            );
+        } catch (EmissaoNfceNaoPermitidaException $e) {
+            return $this->falhar($e, $request);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['atualizado' => true], 200);
         }
 
         return redirect()->route('fiscal-note.index', [], 303);

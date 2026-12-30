@@ -5,6 +5,7 @@ namespace App\Models\Orders;
 use App\Concerns\BelongsToVenue;
 use App\Enums\AttendanceStatus;
 use App\Models\Concerns\HasOperationalConnection;
+use App\Models\Fiscal\FiscalNote;
 use App\Models\Payment\Payment;
 use App\Models\Settings\AttendanceChannel;
 use App\Models\Settings\ServiceLocation;
@@ -33,6 +34,7 @@ class Attendance extends Model
         'attendance_channel_id',
         'tab_id',
         'customer_identifier',
+        'customer_document',
         'venue_customer_id',
         'code',
         'status',
@@ -41,6 +43,13 @@ class Attendance extends Model
         'created_by',
         'claimed_by_user_id',
         'closed_at',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'customer_document',
     ];
 
     protected function casts(): array
@@ -63,6 +72,18 @@ class Attendance extends Model
     protected function code(): Attribute
     {
         return Attribute::set(fn (?string $value): ?string => self::normalizeCode($value));
+    }
+
+    /**
+     * Consumer tax id (CPF/CNPJ) stored as digits only; empty input becomes null (D1, D2).
+     */
+    protected function customerDocument(): Attribute
+    {
+        return Attribute::set(function (?string $value): ?string {
+            $digits = preg_replace('/\D/', '', (string) $value);
+
+            return $digits === '' ? null : $digits;
+        });
     }
 
     public function attendanceChannel(): BelongsTo
@@ -113,6 +134,11 @@ class Attendance extends Model
     public function deliveryOrder(): HasOne
     {
         return $this->hasOne(DeliveryOrder::class);
+    }
+
+    public function fiscalNotes(): HasMany
+    {
+        return $this->hasMany(FiscalNote::class);
     }
 
     public function scopeOpen(Builder $query): Builder

@@ -114,5 +114,12 @@
     "Test the certificate in Settings > Fiscal before issuing in production.": "Test the certificate in Settings > Fiscal before issuing in production.",
     "The platform has no production CSRT configured for this state.": "The platform has no production CSRT configured for this state.",
     "The municipality is not enabled in production on the fiscal platform.": "The municipality is not enabled in production on the fiscal platform.",
-    "The fiscal platform failed before sending to SEFAZ. Nothing was sent; try again.": "The fiscal platform failed before sending to SEFAZ. Nothing was sent; try again."
+    "The fiscal platform failed before sending to SEFAZ. Nothing was sent; try again.": "The fiscal platform failed before sending to SEFAZ. Nothing was sent; try again.",
+    "The customer tax id on this order is invalid. Correct it and reissue.": "The customer tax id on this order is invalid. Correct it and reissue.",
+    "The customer tax id can only be changed on a rejected note.": "The customer tax id can only be changed on a rejected note.",
+    "Correct CPF/CNPJ": "Correct CPF/CNPJ",
+    "New CPF/CNPJ": "New CPF/CNPJ",
+    "Leave blank to issue without identification": "Leave blank to issue without identification",
+    "CPF/CNPJ": "CPF/CNPJ",
+    "Save": "Save"
 }
