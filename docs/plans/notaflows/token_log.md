@@ -44,3 +44,4 @@
 |venus-revisa-plano|4006356|$0.1814|2026-12-29T14:47:50-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |sol-roda-plano|409481942*|$16.9518|2026-12-29T14:47:56-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |jupiter-cria-plano|6483663|$0.1606|2026-12-30T09:32:15-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
+|mercurio-detalha-plano|3944879|$1.0144|2026-12-30T10:17:32-03:00|docs/plans/notaflows/fase-10-ativacao-producao.md|fase-10|deepseek/deepseek-v4-pro#max|
