@@ -116,6 +116,7 @@ class ConsultarSituacaoFiscalNotaFlowsActionTest extends TestCase
             'numero_serie' => 'SENTINELA-NUMERO-SERIE',
             'valido_ate' => now()->addYear()->toDateString(),
             'estado' => 'ativo',
+            'testado_em' => null,
         ], $overrides);
     }
 
@@ -157,11 +158,16 @@ class ConsultarSituacaoFiscalNotaFlowsActionTest extends TestCase
             'titular_cnpj' => self::CNPJ_DIGITOS,
             'valido_ate' => $certificado['valido_ate'],
             'vencido' => false,
+            'testado_em' => null,
         ], $resultado['certificado']);
         $this->assertSame([], $resultado['pendencias']);
+        $this->assertSame([
+            'pronto' => false,
+            'pendencias' => ['certificado_nao_testado', 'ambiente_homologacao'],
+        ], $resultado['producao']);
 
         $this->assertSame(
-            ['pronto', 'indisponivel', 'emitente', 'serie_nfce', 'csc', 'certificado', 'pendencias'],
+            ['pronto', 'indisponivel', 'emitente', 'serie_nfce', 'csc', 'certificado', 'producao', 'pendencias'],
             array_keys($resultado),
         );
 
@@ -329,7 +335,7 @@ class ConsultarSituacaoFiscalNotaFlowsActionTest extends TestCase
         $this->assertSame(['certificado_vencido'], $resultado['pendencias']);
     }
 
-    public function test_ambiente_producao_bloqueia(): void
+    public function test_fase3_ambiente_producao_deixou_de_ser_inesperado(): void
     {
         $venue = $this->criarVenue();
         $this->criarVinculoAtivo($venue);
@@ -345,7 +351,173 @@ class ConsultarSituacaoFiscalNotaFlowsActionTest extends TestCase
 
         $this->assertFalse($resultado['pronto']);
         $this->assertSame('producao', $resultado['emitente']['ambiente']);
+        $this->assertSame(['certificado_nao_testado'], $resultado['pendencias']);
+        $this->assertNotContains('ambiente_inesperado', $resultado['pendencias']);
+    }
+
+    public function test_ambiente_producao_bloqueia(): void
+    {
+        // Nome legado da fase-3 mantido para rastreabilidade (T10.5): produção
+        // deixou de ser `ambiente_inesperado`, mas sem certificado testado o
+        // checklist continua bloqueando a emissão no ambiente vigente.
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'producao',
+            ]),
+        ], [$this->certificadoAtivo(['testado_em' => null])]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertFalse($resultado['pronto']);
+        $this->assertSame('producao', $resultado['emitente']['ambiente']);
+        $this->assertSame(['certificado_nao_testado'], $resultado['pendencias']);
+        $this->assertNotContains('ambiente_inesperado', $resultado['pendencias']);
+        $this->assertFalse($resultado['producao']['pronto']);
+    }
+
+    public function test_producao_completa_e_pronta(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+        $testadoEm = '2026-12-30T10:00:00-03:00';
+
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'producao',
+            ]),
+        ], [$this->certificadoAtivo(['testado_em' => $testadoEm])]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertTrue($resultado['pronto']);
+        $this->assertSame([], $resultado['pendencias']);
+        $this->assertSame('producao', $resultado['emitente']['ambiente']);
+        $this->assertSame($testadoEm, $resultado['certificado']['testado_em']);
+        $this->assertSame(['pronto' => true, 'pendencias' => []], $resultado['producao']);
+    }
+
+    public function test_producao_sem_testado_em_nao_e_pronto(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'producao',
+            ]),
+        ], [$this->certificadoAtivo(['testado_em' => null])]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertFalse($resultado['pronto']);
+        $this->assertSame(['certificado_nao_testado'], $resultado['pendencias']);
+        $this->assertNull($resultado['certificado']['testado_em']);
+        $this->assertSame(
+            ['pronto' => false, 'pendencias' => ['certificado_nao_testado']],
+            $resultado['producao'],
+        );
+    }
+
+    public function test_homologacao_pronta_mas_producao_pendente(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'homologacao',
+            ]),
+        ], [$this->certificadoAtivo(['testado_em' => null])]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertTrue($resultado['pronto']);
+        $this->assertSame([], $resultado['pendencias']);
+        $this->assertSame(
+            ['pronto' => false, 'pendencias' => ['certificado_nao_testado', 'ambiente_homologacao']],
+            $resultado['producao'],
+        );
+    }
+
+    public function test_ambiente_desconhecido_inesperado(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'staging',
+            ]),
+        ], [$this->certificadoAtivo(['testado_em' => '2026-12-30T10:00:00-03:00'])]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertFalse($resultado['pronto']);
         $this->assertSame(['ambiente_inesperado'], $resultado['pendencias']);
+        $this->assertFalse($resultado['producao']['pronto']);
+        $this->assertNotEmpty($resultado['producao']['pendencias']);
+    }
+
+    public function test_indisponivel_nunca_pronto_producao(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $this->criarSettings($venue);
+
+        $this->fake->responder('GET', '/v1/emitentes', new NotaFlowsServidorException(
+            'NotaFlows 503 servico_indisponivel: indisponível.',
+            503,
+            'servico_indisponivel',
+            'servico_indisponivel',
+        ));
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertTrue($resultado['indisponivel']);
+        $this->assertFalse($resultado['pronto']);
+        $this->assertNull($resultado['certificado']['testado_em']);
+        $this->assertSame(['pronto' => false, 'pendencias' => ['indisponivel']], $resultado['producao']);
+    }
+
+    public function test_testado_em_do_certificado_do_cnpj_do_venue(): void
+    {
+        $venue = $this->criarVenue();
+        $this->criarVinculoAtivo($venue);
+        $settings = $this->criarSettings($venue);
+
+        $this->responderListagens([
+            $this->emitente([
+                'referencia' => (string) $settings->emitente_referencia,
+                'ambiente' => 'producao',
+            ]),
+        ], [
+            $this->certificadoAtivo([
+                'titular_cnpj' => '99.999.999/0001-99',
+                'testado_em' => '2026-01-01T00:00:00-03:00',
+            ]),
+            $this->certificadoAtivo([
+                'titular_cnpj' => self::CNPJ_DIGITOS,
+                'testado_em' => '2026-12-30T10:00:00-03:00',
+            ]),
+        ]);
+
+        $resultado = $this->action()->execute($venue);
+
+        $this->assertSame('2026-12-30T10:00:00-03:00', $resultado['certificado']['testado_em']);
+        $this->assertTrue($resultado['pronto']);
+        $this->assertTrue($resultado['producao']['pronto']);
     }
 
     public function test_localiza_por_cnpj_quando_referencia_local_ausente(): void

@@ -54,6 +54,13 @@ final class NotaFlowsMensagensFiscais
         'conexao',
         'servico_indisponivel',
         'erro_interno',
+        'sefaz_indisponivel',
+        'sefaz_resposta_ilegivel',
+        'certificado_nao_aprovado',
+        'certificado_sem_referencia',
+        'producao_checklist_incompleto',
+        'ambiente_invalido',
+        'ambiente_confirmacao_ausente',
     ];
 
     /**
@@ -99,6 +106,13 @@ final class NotaFlowsMensagensFiscais
         'conexao' => 'The fiscal provider is unavailable. Please try again later.',
         'servico_indisponivel' => 'The fiscal provider is unavailable. Please try again later.',
         'erro_interno' => 'The fiscal provider is unavailable. Please try again later.',
+        'sefaz_indisponivel' => 'The SEFAZ test service is unavailable. Please try again later.',
+        'sefaz_resposta_ilegivel' => 'SEFAZ returned an unreadable response. Please try again.',
+        'certificado_nao_aprovado' => 'The certificate test was not approved by SEFAZ. Please try again.',
+        'certificado_sem_referencia' => 'Send the certificate before testing it.',
+        'producao_checklist_incompleto' => 'Complete the production checklist before switching environments.',
+        'ambiente_invalido' => 'The environment is invalid.',
+        'ambiente_confirmacao_ausente' => 'Confirm the environment change to continue.',
     ];
 
     public static function paraCodigo(string $codigo): string

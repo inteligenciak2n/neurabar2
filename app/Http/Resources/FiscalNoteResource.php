@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\FiscalNoteCancelamentoEstado;
 use App\Enums\FiscalNoteEstado;
 use App\Models\Fiscal\FiscalNote;
+use App\Support\NotaFlows\MotivoGateProducao;
 use App\Support\NotaFlows\NotaFlowsMensagensEmissao;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -54,6 +55,9 @@ class FiscalNoteResource extends JsonResource
             'chave_acesso' => $this->chave_acesso,
             'protocolo' => $this->protocolo,
             'motivo_provedor' => $this->motivo_provedor,
+            'gate_producao' => $this->estado === FiscalNoteEstado::Erro && $this->ambiente === 'producao'
+                ? MotivoGateProducao::classificar($this->motivo_provedor)
+                : null,
             'autorizada_em' => $this->autorizada_em?->toIso8601String(),
             'cancelada_em' => $this->cancelada_em?->toIso8601String(),
             'documentos' => [

@@ -109,5 +109,10 @@
     "Explain the reason for the cancellation (15 to 255 characters).": "Explique o motivo do cancelamento (15 a 255 caracteres).",
     "Minimum 15 characters": "Mínimo de 15 caracteres",
     "Confirm cancellation": "Confirmar cancelamento",
-    "Cancel": "Cancelar"
+    "Cancel": "Cancelar",
+    "Production issuance is not enabled on the fiscal platform yet.": "A emissão em produção ainda não está habilitada na plataforma fiscal.",
+    "Test the certificate in Settings > Fiscal before issuing in production.": "Teste o certificado em Configurações > Fiscal antes de emitir em produção.",
+    "The platform has no production CSRT configured for this state.": "A plataforma não tem CSRT de produção configurado para este estado.",
+    "The municipality is not enabled in production on the fiscal platform.": "O município não está habilitado em produção na plataforma fiscal.",
+    "The fiscal platform failed before sending to SEFAZ. Nothing was sent; try again.": "A plataforma fiscal falhou antes de enviar à SEFAZ. Nada foi enviado; tente novamente."
 }

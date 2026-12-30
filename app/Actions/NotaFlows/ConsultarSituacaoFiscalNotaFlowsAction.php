@@ -12,10 +12,12 @@ use Carbon\Carbon;
 use Throwable;
 
 /**
- * Situação fiscal ao vivo do venue (T3.7, D8).
+ * Situação fiscal ao vivo do venue (T3.7, D8; estendida na fase-10, T10.5/D2).
  *
  * Somente leitura: nunca grava estado local; falhas de leitura do provedor
- * viram `indisponivel=true` (nunca `pronto=true`).
+ * viram `indisponivel=true` (nunca `pronto=true`). `pronto` vale para o
+ * ambiente vigente do emitente e `producao` responde "posso virar para
+ * produção?" independentemente do ambiente atual.
  */
 final class ConsultarSituacaoFiscalNotaFlowsAction
 {
@@ -31,7 +33,8 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
      *     emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string},
      *     serie_nfce: array{configurada: bool, ultima: ?int},
      *     csc: array{configurado: bool},
-     *     certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool},
+     *     certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool, testado_em: ?string},
+     *     producao: array{pronto: bool, pendencias: list<string>},
      *     pendencias: list<string>
      * }
      */
@@ -45,6 +48,7 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
             $principal = $this->resolver->principalDoVenue($venue);
         } catch (NotaFlowsProvisionamentoException) {
             $base['pendencias'] = ['vinculo'];
+            $base['producao'] = ['pronto' => false, 'pendencias' => ['vinculo']];
 
             return $base;
         }
@@ -55,6 +59,7 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
         } catch (NotaFlowsException) {
             $base['indisponivel'] = true;
             $base['pendencias'] = ['indisponivel'];
+            $base['producao'] = ['pronto' => false, 'pendencias' => ['indisponivel']];
 
             return $base;
         }
@@ -65,40 +70,78 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
         $base = $this->aplicarEmitente($base, $emitente);
         $base = $this->aplicarCertificado($base, $certificados, $cnpjVenue);
 
-        $pendencias = [];
+        $pendenciasBase = [];
 
         if (! $base['emitente']['configurado'] || $base['emitente']['ativo'] !== true) {
-            $pendencias[] = 'emitente';
+            $pendenciasBase[] = 'emitente';
         }
 
         if (! $base['serie_nfce']['configurada']) {
-            $pendencias[] = 'serie_nfce';
+            $pendenciasBase[] = 'serie_nfce';
         }
 
         if (! $base['csc']['configurado']) {
-            $pendencias[] = 'csc';
+            $pendenciasBase[] = 'csc';
         }
 
         if (! $base['certificado']['ativo']) {
-            $pendencias[] = 'certificado';
+            $pendenciasBase[] = 'certificado';
         }
 
         if ($base['certificado']['ativo'] && $base['certificado']['vencido']) {
-            $pendencias[] = 'certificado_vencido';
+            $pendenciasBase[] = 'certificado_vencido';
         }
 
-        if ($base['emitente']['configurado'] && $base['emitente']['ambiente'] !== 'homologacao') {
-            $pendencias[] = 'ambiente_inesperado';
+        $pendencias = $pendenciasBase;
+        $ambienteAtual = $base['emitente']['ambiente'];
+        $ambienteInesperado = false;
+
+        if ($base['emitente']['configurado']) {
+            if ($ambienteAtual === 'homologacao') {
+                // Ambiente válido: checklist atual (sem selo extra).
+            } elseif ($ambienteAtual === 'producao') {
+                if ($base['certificado']['testado_em'] === null) {
+                    $pendencias[] = 'certificado_nao_testado';
+                }
+            } else {
+                $ambienteInesperado = true;
+                $pendencias[] = 'ambiente_inesperado';
+            }
+        }
+
+        $pendenciasProducao = $pendenciasBase;
+
+        if ($base['certificado']['testado_em'] === null) {
+            $pendenciasProducao[] = 'certificado_nao_testado';
+        }
+
+        if ($ambienteInesperado) {
+            $pendenciasProducao[] = 'ambiente_inesperado';
+        } elseif ($base['emitente']['configurado'] && $ambienteAtual !== 'producao') {
+            $pendenciasProducao[] = 'ambiente_homologacao';
         }
 
         $base['pendencias'] = $pendencias;
         $base['pronto'] = $pendencias === [];
+        $base['producao'] = [
+            'pronto' => $pendenciasProducao === [],
+            'pendencias' => $pendenciasProducao,
+        ];
 
         return $base;
     }
 
     /**
-     * @return array{pronto: bool, indisponivel: bool, emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string}, serie_nfce: array{configurada: bool, ultima: ?int}, csc: array{configurado: bool}, certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool}, pendencias: list<string>}
+     * @return array{
+     *     pronto: bool,
+     *     indisponivel: bool,
+     *     emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string},
+     *     serie_nfce: array{configurada: bool, ultima: ?int},
+     *     csc: array{configurado: bool},
+     *     certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool, testado_em: ?string},
+     *     producao: array{pronto: bool, pendencias: list<string>},
+     *     pendencias: list<string>
+     * }
      */
     private function resultadoVazio(): array
     {
@@ -108,7 +151,14 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
             'emitente' => ['configurado' => false, 'ativo' => null, 'ambiente' => null],
             'serie_nfce' => ['configurada' => false, 'ultima' => null],
             'csc' => ['configurado' => false],
-            'certificado' => ['ativo' => false, 'titular_cnpj' => null, 'valido_ate' => null, 'vencido' => false],
+            'certificado' => [
+                'ativo' => false,
+                'titular_cnpj' => null,
+                'valido_ate' => null,
+                'vencido' => false,
+                'testado_em' => null,
+            ],
+            'producao' => ['pronto' => false, 'pendencias' => []],
             'pendencias' => [],
         ];
     }
@@ -145,9 +195,9 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
     }
 
     /**
-     * @param  array{pronto: bool, indisponivel: bool, emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string}, serie_nfce: array{configurada: bool, ultima: ?int}, csc: array{configurado: bool}, certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool}, pendencias: list<string>}  $base
+     * @param  array<string, mixed>  $base
      * @param  array<string, mixed>|null  $emitente
-     * @return array{pronto: bool, indisponivel: bool, emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string}, serie_nfce: array{configurada: bool, ultima: ?int}, csc: array{configurado: bool}, certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool}, pendencias: list<string>}
+     * @return array<string, mixed>
      */
     private function aplicarEmitente(array $base, ?array $emitente): array
     {
@@ -193,9 +243,9 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
     }
 
     /**
-     * @param  array{pronto: bool, indisponivel: bool, emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string}, serie_nfce: array{configurada: bool, ultima: ?int}, csc: array{configurado: bool}, certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool}, pendencias: list<string>}  $base
+     * @param  array<string, mixed>  $base
      * @param  list<array<string, mixed>>  $certificados
-     * @return array{pronto: bool, indisponivel: bool, emitente: array{configurado: bool, ativo: ?bool, ambiente: ?string}, serie_nfce: array{configurada: bool, ultima: ?int}, csc: array{configurado: bool}, certificado: array{ativo: bool, titular_cnpj: ?string, valido_ate: ?string, vencido: bool}, pendencias: list<string>}
+     * @return array<string, mixed>
      */
     private function aplicarCertificado(array $base, array $certificados, string $cnpjVenue): array
     {
@@ -226,6 +276,9 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
 
         $titular = is_string($ativo['titular_cnpj'] ?? null) ? $ativo['titular_cnpj'] : null;
         $validoAte = is_string($ativo['valido_ate'] ?? null) && $ativo['valido_ate'] !== '' ? $ativo['valido_ate'] : null;
+        $testadoEm = is_string($ativo['testado_em'] ?? null) && trim($ativo['testado_em']) !== ''
+            ? $ativo['testado_em']
+            : null;
         $vencido = false;
 
         if ($validoAte === null) {
@@ -243,6 +296,7 @@ final class ConsultarSituacaoFiscalNotaFlowsAction
             'titular_cnpj' => $titular,
             'valido_ate' => $validoAte,
             'vencido' => $vencido,
+            'testado_em' => $testadoEm,
         ];
 
         return $base;

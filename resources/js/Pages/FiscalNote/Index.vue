@@ -499,6 +499,21 @@ async function copiarChave(chave) {
                                 {{ __('Provider reason') }}: {{ nota.motivo_provedor }}
                             </p>
 
+                            <div
+                                v-if="nota.gate_producao"
+                                class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-900/30 dark:text-red-200"
+                                data-gate-producao
+                            >
+                                <p>{{ __(nota.gate_producao.mensagem, {}, 'FiscalNotes') }}</p>
+                                <Link
+                                    v-if="nota.gate_producao.tipo === 'venue'"
+                                    :href="route('settings.fiscal.edit')"
+                                    class="mt-1 inline-block text-xs font-medium underline"
+                                >
+                                    {{ __('Go to fiscal settings') }}
+                                </Link>
+                            </div>
+
                             <p v-if="nota.sincronizacao_expirada" class="text-xs text-amber-700 dark:text-amber-300">
                                 {{ __('Synchronization expired') }}
                             </p>

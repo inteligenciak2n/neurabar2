@@ -3,6 +3,7 @@
 namespace Tests\Feature\NotaFlows;
 
 use App\Contracts\NotaFlows\NotaFlowsContract;
+use App\Enums\AmbienteFiscal;
 use App\Exceptions\NotaFlows\NotaFlowsConflitoException;
 use App\Exceptions\NotaFlows\NotaFlowsProtocoloException;
 use App\Exceptions\NotaFlows\NotaFlowsRequisicaoInvalidaException;
@@ -412,6 +413,178 @@ class NotaFlowsConfiguracaoFiscalApiTest extends TestCase
         $this->assertSame(['GET', '/v1/emitentes'], [$requisicoes[0]['metodo'], $requisicoes[0]['caminho']]);
         $this->assertSame(['GET', "/v1/emitentes/{$emitenteUuid}/series"], [$requisicoes[1]['metodo'], $requisicoes[1]['caminho']]);
         $this->assertSame(['GET', '/v1/certificados'], [$requisicoes[2]['metodo'], $requisicoes[2]['caminho']]);
+    }
+
+    public function test_testar_certificado_envia_post_sem_chave(): void
+    {
+        $referencia = (string) Str::uuid();
+        $testadoEm = '2026-12-30T12:00:00-03:00';
+
+        $this->fake->responder('POST', "/v1/certificados/{$referencia}/testar", new NotaFlowsResposta(200, [
+            'dados' => [
+                'disponivel' => true,
+                'codigo_status' => 100,
+                'testado_em' => $testadoEm,
+            ],
+        ]));
+
+        $resultado = $this->api()->testarCertificado($this->delegado(), $referencia);
+
+        $this->assertSame([
+            'disponivel' => true,
+            'codigo_status' => 100,
+            'testado_em' => $testadoEm,
+        ], $resultado);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertCount(1, $requisicoes);
+        $this->assertSame('POST', $requisicoes[0]['metodo']);
+        $this->assertSame("/v1/certificados/{$referencia}/testar", $requisicoes[0]['caminho']);
+        $this->assertSame([], $requisicoes[0]['corpo']);
+        $this->assertNull($requisicoes[0]['chaveIdempotencia']);
+        $this->assertStringStartsWith('delegado:', $requisicoes[0]['principal']);
+    }
+
+    public function test_patch_emitente_envia_somente_ambiente(): void
+    {
+        $referencia = (string) Str::uuid();
+
+        $this->fake->responder('PATCH', "/v1/emitentes/{$referencia}", new NotaFlowsResposta(200, [
+            'dados' => [
+                'referencia' => $referencia,
+                'ambiente' => 'producao',
+                'ativo' => true,
+                'csc_configurado' => true,
+                'series' => [],
+            ],
+        ]));
+
+        $resultado = $this->api()->atualizarAmbienteEmitente(
+            $this->delegado(),
+            $referencia,
+            AmbienteFiscal::Producao,
+        );
+
+        $this->assertSame([
+            'referencia' => $referencia,
+            'ambiente' => 'producao',
+            'ativo' => true,
+            'csc_configurado' => true,
+        ], $resultado);
+
+        $requisicoes = $this->fake->requisicoes();
+        $this->assertCount(1, $requisicoes);
+        $this->assertSame('PATCH', $requisicoes[0]['metodo']);
+        $this->assertSame("/v1/emitentes/{$referencia}", $requisicoes[0]['caminho']);
+        $this->assertSame(['ambiente' => 'producao'], $requisicoes[0]['corpo']);
+        $this->assertNull($requisicoes[0]['chaveIdempotencia']);
+    }
+
+    public function test_testar_certificado_exige_principal_delegado(): void
+    {
+        try {
+            $this->api()->testarCertificado(NotaFlowsPrincipal::revendedor(), (string) Str::uuid());
+            $this->fail('Esperava NotaFlowsRequisicaoInvalidaException.');
+        } catch (NotaFlowsRequisicaoInvalidaException $e) {
+            $this->assertSame('principal_invalido', $e->codigo());
+        }
+
+        try {
+            $this->api()->atualizarAmbienteEmitente(
+                NotaFlowsPrincipal::revendedor(),
+                (string) Str::uuid(),
+                AmbienteFiscal::Homologacao,
+            );
+            $this->fail('Esperava NotaFlowsRequisicaoInvalidaException.');
+        } catch (NotaFlowsRequisicaoInvalidaException $e) {
+            $this->assertSame('principal_invalido', $e->codigo());
+        }
+
+        $this->assertSame([], $this->fake->requisicoes());
+    }
+
+    public function test_testar_certificado_valida_uuid(): void
+    {
+        $chamadas = [
+            fn () => $this->api()->testarCertificado($this->delegado(), 'nao-e-uuid'),
+            fn () => $this->api()->atualizarAmbienteEmitente(
+                $this->delegado(),
+                'nao-e-uuid',
+                AmbienteFiscal::Producao,
+            ),
+        ];
+
+        foreach ($chamadas as $chamada) {
+            try {
+                $chamada();
+                $this->fail('Esperava NotaFlowsRequisicaoInvalidaException.');
+            } catch (NotaFlowsRequisicaoInvalidaException $e) {
+                $this->assertSame('requisicao_invalida', $e->codigo());
+            }
+        }
+
+        $this->assertSame([], $this->fake->requisicoes());
+    }
+
+    public function test_testar_certificado_resposta_invalida(): void
+    {
+        $referencia = (string) Str::uuid();
+
+        $this->fake->responder('POST', "/v1/certificados/{$referencia}/testar", new NotaFlowsResposta(200, [
+            'detalhe_interno' => 'CORPO-SENSIVEL-TESTAR',
+        ]));
+
+        try {
+            $this->api()->testarCertificado($this->delegado(), $referencia);
+            $this->fail('Esperava NotaFlowsProtocoloException.');
+        } catch (NotaFlowsProtocoloException $e) {
+            $this->assertSame('resposta_invalida', $e->codigo());
+            $this->assertStringNotContainsString('CORPO-SENSIVEL-TESTAR', $e->getMessage());
+        }
+    }
+
+    public function test_patch_emitente_referencia_divergente(): void
+    {
+        $referencia = (string) Str::uuid();
+        $outra = (string) Str::uuid();
+
+        $this->fake->responder('PATCH', "/v1/emitentes/{$referencia}", new NotaFlowsResposta(200, [
+            'dados' => [
+                'referencia' => $outra,
+                'ambiente' => 'producao',
+            ],
+        ]));
+
+        try {
+            $this->api()->atualizarAmbienteEmitente(
+                $this->delegado(),
+                $referencia,
+                AmbienteFiscal::Producao,
+            );
+            $this->fail('Esperava NotaFlowsProtocoloException.');
+        } catch (NotaFlowsProtocoloException $e) {
+            $this->assertSame('resposta_invalida', $e->codigo());
+        }
+    }
+
+    public function test_testar_certificado_propaga_erros_tipados(): void
+    {
+        $referencia = (string) Str::uuid();
+
+        $this->fake->responder('POST', "/v1/certificados/{$referencia}/testar", new NotaFlowsConflitoException(
+            'NotaFlows 409 certificado_nao_ativo: Certificado inativo.',
+            409,
+            'certificado_nao_ativo',
+            'certificado_nao_ativo',
+        ));
+
+        try {
+            $this->api()->testarCertificado($this->delegado(), $referencia);
+            $this->fail('Esperava NotaFlowsConflitoException.');
+        } catch (NotaFlowsConflitoException $e) {
+            $this->assertSame(409, $e->status());
+            $this->assertSame('certificado_nao_ativo', $e->codigo());
+        }
     }
 
     public function test_erros_do_cliente_propagam_inalterados(): void

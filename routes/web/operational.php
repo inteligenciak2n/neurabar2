@@ -307,6 +307,8 @@ Route::middleware([
             Route::put('/', [VenueFiscalController::class, 'update'])->name('update');
             Route::post('/emitente', [VenueFiscalController::class, 'emitente'])->name('emitente');
             Route::post('/certificado', [VenueFiscalController::class, 'certificado'])->name('certificado');
+            Route::post('/certificado/testar', [VenueFiscalController::class, 'testarCertificado'])->middleware('throttle:5,1')->name('certificado.testar');
+            Route::put('/ambiente', [VenueFiscalController::class, 'ambiente'])->middleware('throttle:5,1')->name('ambiente');
             Route::put('/csc', [VenueFiscalController::class, 'csc'])->name('csc');
             Route::put('/gatilhos', [VenueFiscalController::class, 'gatilhos'])->name('gatilhos');
             Route::get('/situacao', [VenueFiscalController::class, 'situacao'])->name('situacao');

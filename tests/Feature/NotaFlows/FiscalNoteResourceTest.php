@@ -156,4 +156,78 @@ class FiscalNoteResourceTest extends TestCase
                 ->where('notas.data.2.documentos.xml', true)
                 ->where('notas.data.2.documentos.pdf', true));
     }
+
+    public function test_gate_producao_exposto_para_erro_em_producao(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+        $motivo = 'Falha na emissão: certificado_nao_testado (teste o certificado)';
+
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 1,
+            'estado' => FiscalNoteEstado::Erro,
+            'ambiente' => 'producao',
+            'motivo_provedor' => $motivo,
+            'created_at' => now(),
+        ]);
+        $this->criarNota($venue, $atendimento, [
+            'tentativa' => 2,
+            'estado' => FiscalNoteEstado::Erro,
+            'ambiente' => 'homologacao',
+            'motivo_provedor' => $motivo,
+            'created_at' => now()->subMinute(),
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('notas.data', 2)
+                ->where('notas.data.0.estado', 'erro')
+                ->where('notas.data.0.ambiente', 'producao')
+                ->where('notas.data.0.motivo_provedor', $motivo)
+                ->where('notas.data.0.gate_producao.codigo', 'certificado_nao_testado')
+                ->where('notas.data.0.gate_producao.tipo', 'venue')
+                ->where('notas.data.0.gate_producao.mensagem', 'Test the certificate in Settings > Fiscal before issuing in production.')
+                ->where('notas.data.1.estado', 'erro')
+                ->where('notas.data.1.ambiente', 'homologacao')
+                ->where('notas.data.1.motivo_provedor', $motivo)
+                ->where('notas.data.1.gate_producao', null));
+    }
+
+    public function test_gate_so_em_producao(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Erro,
+            'ambiente' => 'homologacao',
+            'motivo_provedor' => 'producao_desabilitada',
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notas.data.0.ambiente', 'homologacao')
+                ->where('notas.data.0.gate_producao', null));
+    }
+
+    public function test_gate_so_em_estado_erro(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+        $atendimento = $this->criarComandaFechadaPaga($venue);
+
+        $this->criarNota($venue, $atendimento, [
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'ambiente' => 'producao',
+            'motivo_provedor' => 'csrt_nao_configurado',
+        ]);
+
+        $this->get(route('fiscal-note.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notas.data.0.estado', 'rejeitada')
+                ->where('notas.data.0.ambiente', 'producao')
+                ->where('notas.data.0.gate_producao', null));
+    }
 }

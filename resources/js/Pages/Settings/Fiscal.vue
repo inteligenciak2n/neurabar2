@@ -3,6 +3,7 @@ import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import SettingsSectionHeader from '@/Components/SettingsSectionHeader.vue';
 import AppCard from '@/Components/AppCard.vue';
 import AppButton from '@/Components/AppButton.vue';
+import AppBadge from '@/Components/AppBadge.vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useTranslate } from '@/Composables/useTranslate';
@@ -45,7 +46,8 @@ const props = defineProps({
             emitente: { configurado: false, ativo: null, ambiente: null },
             serie_nfce: { configurada: false, ultima: null },
             csc: { configurado: false },
-            certificado: { ativo: false, titular_cnpj: null, valido_ate: null, vencido: false },
+            certificado: { ativo: false, titular_cnpj: null, valido_ate: null, vencido: false, testado_em: null },
+            producao: { pronto: false, pendencias: [] },
             pendencias: [],
         }),
     },
@@ -87,8 +89,14 @@ const cscForm = useForm({
     csc_id: '',
     csc_codigo: '',
 });
+const testarForm = useForm({});
+const ambienteForm = useForm({
+    ambiente: '',
+    confirmar: false,
+});
 
 const fileInput = ref(null);
+const confirmarProducao = ref(false);
 
 const generalError = computed(() => {
     const erro = page.props.errors?.fiscal;
@@ -112,6 +120,107 @@ const catalogoOk = computed(
     () => (props.catalogo_pendencias?.total ?? 0) === 0
         && (props.catalogo_pendencias?.venue?.length ?? 0) === 0,
 );
+
+const ambienteAtual = computed(() => props.situacao?.emitente?.ambiente ?? null);
+const situacaoIndisponivel = computed(() => props.situacao?.indisponivel === true);
+const producaoPronto = computed(() => props.situacao?.producao?.pronto === true);
+const pendenciasProducao = computed(() => props.situacao?.producao?.pendencias ?? []);
+const certificadoTestadoEm = computed(() => props.situacao?.certificado?.testado_em ?? null);
+const certificadoTestadoEmFormatado = computed(() => {
+    if (!certificadoTestadoEm.value) {
+        return null;
+    }
+
+    const data = new Date(certificadoTestadoEm.value);
+
+    return Number.isNaN(data.getTime()) ? certificadoTestadoEm.value : data.toLocaleString();
+});
+const ambienteTexto = computed(() => {
+    if (ambienteAtual.value === 'producao') {
+        return __('Production');
+    }
+
+    if (ambienteAtual.value === 'homologacao') {
+        return __('Homologation');
+    }
+
+    return __('Unexpected environment');
+});
+const rotulosPendencia = computed(() => ({
+    emitente: __('Issuer'),
+    serie_nfce: __('NFC-e series'),
+    csc: __('CSC'),
+    certificado: __('Certificate'),
+    certificado_vencido: __('Certificate expired'),
+    ambiente_inesperado: __('Unexpected environment'),
+    vinculo: __('Fiscal link'),
+    indisponivel: __('Service unavailable'),
+    certificado_nao_testado: __('Certificate not tested'),
+    ambiente_homologacao: __('Still in homologation'),
+}));
+const rotuloPendencia = (codigo) => rotulosPendencia.value[codigo] ?? __('Pending');
+const podeTestarCertificado = computed(
+    () => !situacaoIndisponivel.value
+        && certificadoOk.value
+        && Boolean(props.certificado_valido_ate)
+        && !testarForm.processing,
+);
+const podeAlternarParaProducao = computed(
+    () => !situacaoIndisponivel.value
+        && producaoPronto.value
+        && ambienteAtual.value !== 'producao'
+        && !ambienteForm.processing,
+);
+const podeVoltarHomologacao = computed(
+    () => !situacaoIndisponivel.value
+        && ambienteAtual.value !== 'homologacao'
+        && !ambienteForm.processing,
+);
+const mostrarPreRequisitosPlataforma = computed(
+    () => producaoPronto.value || ambienteAtual.value === 'producao',
+);
+const ambienteAviso = computed(() => page.flash?.ambiente_aviso ?? null);
+const ambienteAvisoTexto = computed(() => {
+    if (!ambienteAviso.value) {
+        return '';
+    }
+
+    return __('You are now in production. Automatic triggers: :gatilhos; notes not yet sent: :notas.', {
+        gatilhos: ambienteAviso.value.gatilhos_automaticos ? __('Yes') : __('No'),
+        notas: ambienteAviso.value.notas_nao_enviadas,
+    });
+});
+
+const testarCertificado = () => {
+    testarForm.post(route('settings.fiscal.certificado.testar'), {
+        preserveScroll: true,
+    });
+};
+
+const alternarParaProducao = () => {
+    if (!confirmarProducao.value) {
+        return;
+    }
+
+    ambienteForm.clearErrors();
+    ambienteForm.ambiente = 'producao';
+    ambienteForm.confirmar = true;
+    ambienteForm.put(route('settings.fiscal.ambiente'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            confirmarProducao.value = false;
+        },
+    });
+};
+
+const voltarParaHomologacao = () => {
+    ambienteForm.clearErrors();
+    ambienteForm.ambiente = 'homologacao';
+    ambienteForm.confirmar = false;
+    ambienteForm.put(route('settings.fiscal.ambiente'), {
+        preserveScroll: true,
+    });
+};
 
 const submitFiscal = () => {
     fiscalForm.put(route('settings.fiscal.update'), {
@@ -168,7 +277,7 @@ const submitCsc = () => {
                 v-if="generalError"
                 class="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
-                {{ generalError }}
+                {{ __(generalError) }}
             </div>
 
             <div
@@ -234,7 +343,7 @@ const submitCsc = () => {
                     {{ __('All fiscal steps are complete.') }}
                 </p>
                 <ul v-if="!situacao?.indisponivel && (situacao?.pendencias?.length ?? 0) > 0" class="mt-3 list-disc pl-5 text-xs text-muted-foreground">
-                    <li v-for="pendencia in situacao.pendencias" :key="pendencia">{{ pendencia }}</li>
+                    <li v-for="pendencia in situacao.pendencias" :key="pendencia">{{ rotuloPendencia(pendencia) }}</li>
                 </ul>
 
                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
@@ -255,6 +364,112 @@ const submitCsc = () => {
                         <dd class="font-medium">{{ csc_configurado ? __('Yes') : __('No') }}</dd>
                     </div>
                 </dl>
+            </AppCard>
+
+            <AppCard :title="__('Production activation')">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <p class="text-sm font-medium">{{ __('Certificate test') }}</p>
+                        <p class="text-sm text-muted-foreground" data-certificado-testado-em>
+                            <template v-if="certificadoTestadoEmFormatado">
+                                {{ __('Tested at') }}: {{ certificadoTestadoEmFormatado }}
+                            </template>
+                            <template v-else>
+                                {{ __('Not tested') }}
+                            </template>
+                        </p>
+                        <div class="mt-3">
+                            <AppButton
+                                type="button"
+                                :loading="testarForm.processing"
+                                :disabled="!podeTestarCertificado"
+                                data-testar-certificado
+                                @click="testarCertificado"
+                            >
+                                {{ __('Test certificate') }}
+                            </AppButton>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium">{{ __('Current environment') }}</p>
+                        <p class="mt-1">
+                            <AppBadge
+                                :label="ambienteTexto"
+                                :variant="ambienteAtual === 'producao' ? 'success' : 'muted'"
+                            />
+                        </p>
+                    </div>
+                </div>
+
+                <div class="mt-6">
+                    <p class="text-sm font-medium">{{ __('Production checklist') }}</p>
+                    <p v-if="producaoPronto" class="mt-1 text-sm text-primary">{{ __('Ready for production') }}</p>
+                    <p v-else class="mt-1 text-sm text-destructive">{{ __('Production checklist pending') }}</p>
+                    <ul v-if="pendenciasProducao.length" class="mt-2 list-disc pl-5 text-xs text-muted-foreground">
+                        <li v-for="pendencia in pendenciasProducao" :key="pendencia">{{ rotuloPendencia(pendencia) }}</li>
+                    </ul>
+                </div>
+
+                <p v-if="situacaoIndisponivel" class="mt-4 text-xs text-destructive">
+                    {{ __('Service unavailable. Showing local state only.') }}
+                </p>
+                <p v-if="ambienteForm.errors.ambiente" class="mt-1 text-xs text-destructive">{{ ambienteForm.errors.ambiente }}</p>
+                <p v-if="ambienteForm.errors.confirmar" class="mt-1 text-xs text-destructive">{{ ambienteForm.errors.confirmar }}</p>
+
+                <div class="mt-4 space-y-3">
+                    <div v-if="ambienteAtual !== 'producao'" class="space-y-2">
+                        <p class="text-xs text-muted-foreground">
+                            {{ __('Each note uses the environment at the time of issuance; automatic triggers will emit real notes') }}
+                        </p>
+                        <label class="flex items-start gap-2 text-sm">
+                            <input v-model="confirmarProducao" type="checkbox" class="mt-0.5" data-confirmar-producao />
+                            <span>{{ __('I understand each note uses the environment at the time of issuance; automatic triggers will emit real notes') }}</span>
+                        </label>
+                        <AppButton
+                            type="button"
+                            variant="accent"
+                            :loading="ambienteForm.processing"
+                            :disabled="!podeAlternarParaProducao || !confirmarProducao"
+                            data-alternar-producao
+                            @click="alternarParaProducao"
+                        >
+                            {{ __('Switch to production') }}
+                        </AppButton>
+                    </div>
+                    <div v-if="ambienteAtual && ambienteAtual !== 'homologacao'">
+                        <AppButton
+                            type="button"
+                            variant="secondary"
+                            :loading="ambienteForm.processing"
+                            :disabled="!podeVoltarHomologacao"
+                            data-alternar-homologacao
+                            @click="voltarParaHomologacao"
+                        >
+                            {{ __('Switch to homologation') }}
+                        </AppButton>
+                    </div>
+                </div>
+
+                <div
+                    v-if="mostrarPreRequisitosPlataforma"
+                    class="mt-6 rounded-md border border-border p-4 text-xs text-muted-foreground"
+                    data-prerequisitos-plataforma
+                >
+                    <p class="font-medium">{{ __('Platform prerequisites (informed by NotaFlows — cannot be verified from here)') }}</p>
+                    <ul class="mt-2 list-disc pl-5">
+                        <li>{{ __('Global production key is enabled for the platform') }}</li>
+                        <li>{{ __('CSRT configured for the demanding states (PR, SC, PE, AL, MT, PB, TO)') }}</li>
+                        <li>{{ __('Technical responsible (infRespTec) configured') }}</li>
+                    </ul>
+                </div>
+
+                <div
+                    v-if="ambienteAviso"
+                    class="mt-4 rounded-md border border-warm-gold bg-warm-gold/20 px-4 py-3 text-sm text-ocean-deep"
+                    data-ambiente-aviso
+                >
+                    {{ ambienteAvisoTexto }}
+                </div>
             </AppCard>
 
             <form class="space-y-6" @submit.prevent="submitFiscal">

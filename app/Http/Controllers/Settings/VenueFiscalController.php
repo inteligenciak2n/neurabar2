@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\NotaFlows\AlternarAmbienteEmitenteNotaFlowsAction;
 use App\Actions\NotaFlows\AtualizarGatilhosNfceAction;
 use App\Actions\NotaFlows\CadastrarEmitenteNotaFlowsAction;
 use App\Actions\NotaFlows\ConsultarPendenciasCatalogoFiscalAction;
 use App\Actions\NotaFlows\ConsultarSituacaoFiscalNotaFlowsAction;
 use App\Actions\NotaFlows\DefinirCscNotaFlowsAction;
 use App\Actions\NotaFlows\EnviarCertificadoNotaFlowsAction;
+use App\Actions\NotaFlows\TestarCertificadoNotaFlowsAction;
 use App\Actions\Settings\UpdateVenueFiscalSettingsAction;
+use App\Enums\AmbienteFiscal;
 use App\Enums\GatilhoEmissao;
 use App\Exceptions\NotaFlows\NotaFlowsException;
 use App\Exceptions\NotaFlows\NotaFlowsProvisionamentoException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\AlternarAmbienteFiscalRequest;
 use App\Http\Requests\Settings\AtualizarGatilhosNfceRequest;
 use App\Http\Requests\Settings\SendVenueFiscalCertificateRequest;
 use App\Http\Requests\Settings\SetVenueFiscalCscRequest;
@@ -165,6 +169,52 @@ class VenueFiscalController extends Controller
         }
 
         return back()->with('success', 'Fiscal CSC configured.');
+    }
+
+    public function testarCertificado(Request $request, TestarCertificadoNotaFlowsAction $action): RedirectResponse
+    {
+        /** @var Venue $venue */
+        $venue = app('tenant');
+
+        try {
+            $action->execute($venue);
+        } catch (NotaFlowsProvisionamentoException|NotaFlowsException $e) {
+            return $this->falhar($e, $request);
+        }
+
+        return back()->with('success', 'Fiscal certificate tested.');
+    }
+
+    public function ambiente(
+        AlternarAmbienteFiscalRequest $request,
+        AlternarAmbienteEmitenteNotaFlowsAction $action,
+    ): RedirectResponse {
+        /** @var Venue $venue */
+        $venue = app('tenant');
+
+        $validated = $request->validated();
+        $ambiente = AmbienteFiscal::from((string) $validated['ambiente']);
+        $confirmado = (bool) ($validated['confirmar'] ?? false);
+
+        try {
+            $resultado = $action->execute($venue, $ambiente, $confirmado);
+        } catch (NotaFlowsProvisionamentoException|NotaFlowsException $e) {
+            return $this->falhar($e, $request);
+        }
+
+        $redirect = back()->with('success', 'Fiscal environment updated.');
+
+        if ($ambiente === AmbienteFiscal::Producao) {
+            $aviso = [
+                'gatilhos_automaticos' => $resultado['gatilhos_automaticos'],
+                'notas_nao_enviadas' => $resultado['notas_nao_enviadas'],
+            ];
+
+            $redirect->with('ambiente_aviso', $aviso);
+            Inertia::flash('ambiente_aviso', $aviso);
+        }
+
+        return $redirect;
     }
 
     public function gatilhos(AtualizarGatilhosNfceRequest $request, AtualizarGatilhosNfceAction $action): RedirectResponse|JsonResponse

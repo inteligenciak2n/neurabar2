@@ -243,6 +243,40 @@ class NotaFlowsContratoPinadoTest extends TestCase
         return false;
     }
 
+    public function test_rotas_testar_e_patch_emitente_pinadas(): void
+    {
+        $v1 = $this->spec('v1.yaml');
+
+        $testar = $v1['paths']['/v1/certificados/{referencia}/testar']['post'] ?? null;
+        $this->assertIsArray($testar, 'POST /v1/certificados/{referencia}/testar ausente em v1.yaml.');
+        $this->assertSame(
+            ['certificados:gerir'],
+            $testar['security'][0]['oauth2'] ?? null,
+            'POST .../testar sem escopo certificados:gerir.',
+        );
+        $this->assertFalse(
+            $this->postTemIdempotencyKeyObrigatoria($testar, $v1),
+            'POST .../testar não deve exigir Idempotency-Key no contrato.',
+        );
+
+        $caminhoTestar = '/v1/certificados/'.Str::uuid().'/testar';
+        $this->assertFalse(NotaFlowsRotas::exigeChaveIdempotencia('POST', $caminhoTestar));
+        $this->assertNotContains('/v1/certificados/{ref}/testar', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+
+        $patch = $v1['paths']['/v1/emitentes/{referencia}']['patch'] ?? null;
+        $this->assertIsArray($patch, 'PATCH /v1/emitentes/{referencia} ausente em v1.yaml.');
+        $this->assertSame(
+            ['organizacoes:gerir'],
+            $patch['security'][0]['oauth2'] ?? null,
+            'PATCH /v1/emitentes/{referencia} sem escopo organizacoes:gerir.',
+        );
+        $this->assertArrayNotHasKey('parameters', $patch, 'PATCH emitente não deve declarar Idempotency-Key.');
+
+        $caminhoEmitente = '/v1/emitentes/'.Str::uuid();
+        $this->assertFalse(NotaFlowsRotas::exigeChaveIdempotencia('PATCH', $caminhoEmitente));
+        $this->assertNotContains('/v1/emitentes/{ref}', NotaFlowsRotas::EXIGEM_CHAVE_IDEMPOTENCIA);
+    }
+
     public function test_hash_dos_contratos_pinados_nao_mudou(): void
     {
         $this->test_hashes_conferem_com_arquivos();
