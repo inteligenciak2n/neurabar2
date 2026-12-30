@@ -265,7 +265,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
 | fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Implementada |
 | fase-10 | Ativação de produção (testar certificado + trocar ambiente) | [fase-10-ativacao-producao.md](fase-10-ativacao-producao.md) | Implementada |
-| fase-11 | CPF/CNPJ do consumidor na NFC-e (destinatário opcional) | - | Sem spec |
+| fase-11 | CPF/CNPJ do consumidor na NFC-e (destinatário opcional) | [fase-11-cpf-na-nota.md](fase-11-cpf-na-nota.md) | Planejada |
 
 ## 12. Próximo passo
 
