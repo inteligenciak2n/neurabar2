@@ -61,3 +61,51 @@
 ## 6. Veredito final
 
 **Aprovado (`ok`).** Nenhum achado de código `Crítica`/`Alta`/`Média`/`Baixa` aberto em todo o épico; todos os critérios macro e transversais com rastreabilidade código → teste/comando → evidência; suíte completa verde (1901/4) no SHA do épico; diff íntegro (sem segredos/temporários/alheios); contratos 2.0.0 pinados e íntegros. As pendências remanescentes são externas, com dono registrado no roadmap §10, e não reabrem implementação — o prosseguimento para produção depende do gate humano RD8 e o merge para `main` é decisão humana exclusiva.
+
+---
+
+## 7. Re-revisão final — fase-10 (Ativação de produção) — 2026-12-30
+
+> Rodada de re-revisão final do épico após a fase-10 (`Implementada`), mudança funcional pós-revisão anterior. Par de SHAs: baseline `main` **4cbe062e85ec70b5b7c0b7c35de6b0ce77023521** · épico **d922c59bc81ff0c296458ed19d440d62106324a9** (HEAD, árvore limpa). Seções 1–6 preservadas; esta seção acrescenta a reavaliação.
+
+### 7.1 Escopo
+
+Re-revisão do diff da fase-10 (`git diff 6e52793..HEAD`: **43 arquivos, +4560/−41**, commits `1b32bcc`→`d922c59`) e da integração com as fases 3/6: checklist fiscal da fase-3 estendido com o bloco `producao`; motivos de gate nas notas da fase-6 (`FiscalNoteResource`); rotas/UI/traduções; runbook. Critérios macro do roadmap §5 item 12 e RD8/RD21. Suíte completa re-executada **uma vez** no SHA do épico.
+
+### 7.2 Rastreabilidade — fase-10 (§5 item 12, RD8/RD21)
+
+| Critério | Código/config | Evidência executada | Estado |
+|---|---|---|---|
+| Testar certificado (`POST /v1/certificados/{ref}/testar`, grava `testado_em`; sem persistência local, sem retry automático — D1/D5) | `TestarCertificadoNotaFlowsAction`, `NotaFlowsConfiguracaoFiscalApi::testarCertificado` (sem `Idempotency-Key`; `EXIGEM_CHAVE_IDEMPOTENCIA` inalterado em 13) | `TestarCertificadoNotaFlowsActionTest` 15 passed; **smoke real** `--testar` exit 0 `testado_em: 2026-12-30T13:58:27+00:00` | ✅ |
+| Alternar ambiente do emitente (`PATCH /v1/emitentes/{ref}`, ida e volta; confirmação explícita + gate fail-closed — D3/D4) | `AlternarAmbienteEmitenteNotaFlowsAction` (gate `producao_checklist_incompleto`/`ambiente_confirmacao_ausente`; volta a homologação nunca bloqueada), `AmbienteFiscal` enum | `AlternarAmbienteEmitenteNotaFlowsActionTest` 15 passed; **smoke real** `--ida-volta --confirmo-chave-global-desligada` exit 0 (`homologacao`→`producao`→`homologacao`, sem nota) | ✅ |
+| Checklist de produção (`producao.{pronto,pendencias}`; certificado testado + CSC + ambiente) | `ConsultarSituacaoFiscalNotaFlowsAction` (bloco `producao` com `certificado_nao_testado`/`ambiente_*`) | `ConsultarSituacaoFiscalNotaFlowsActionTest` (atualizado); `VenueFiscalAtivacaoControllerTest` 13 passed | ✅ |
+| Motivos de gate visíveis nas notas (`erro`+`producao`, classificação defensiva, texto original preservado — D7/D8) | `MotivoGateProducao` (tokens exatos, case-insensitive, sem classificação inventada), `FiscalNoteResource::gate_producao` (só `erro`+`producao`) | `MotivoGateProducaoTest`; `FiscalNoteResourceTest` (`test_gate_so_em_producao`); experimento de remoção → falha | ✅ |
+| Rotas/UI/permissões (`settings.fiscal.certificado.testar`, `settings.fiscal.ambiente`; `role:owner,general_manager` + `throttle:5,1` — RD21) | `routes/web/operational.php` (grupo `settings.fiscal` com `module:fiscal_note`+`role:owner,general_manager`), `AlternarAmbienteFiscalRequest`, `VenueFiscalController` | `route:list --name=settings.fiscal` (14 rotas, incl. as 2 novas); `VenueFiscalAtivacaoControllerTest`; experimento remoção `role:` → `test_papeis_sem_permissao_recebem_403` falha | ✅ |
+| Auditoria + fail-closed + segredos | `AuditLogger::record` `certificado_testado`/`ambiente_alterado` (before/after, `confirmado`); `Log` sem corpo/segredo; lock `Cache::lock` por venue | testes de auditoria/vazamento; grep de segredo no diff → zero | ✅ |
+| i18n | `Fiscal.json` (88) e `FiscalNotes.json` (116) em en/es/pt | `FiscalTraducoesTest`; paridade de chaves verificada (idênticas ×3) | ✅ |
+| Runbook operacional | `runbook-ativacao-producao.md` (pré-requisitos plataforma, passo a passo, motivos de gate, volta, avisos) | `test -f` + `grep -c FISCAL_PRODUCAO_HABILITADA` (3) | ✅ |
+| Smoke guardado (D11) | `NotaFlowsSmokeAtivacaoCommand` (recusa `production`, exige `--confirmo-chave-global-desligada`, `finally` restaura homologação, exit 2 se restauração falhar) | `NotaFlowsSmokeAtivacaoCommandTest` 7 passed; smoke real registrado | ✅ |
+
+### 7.3 Comandos executados nesta re-revisão (pass/fail)
+
+| Comando | Resultado |
+|---|---|
+| `git rev-parse HEAD` / `git rev-parse main` | pass (`d922c59…` / `4cbe062…`) |
+| `git status --short` | pass (árvore limpa) |
+| `git diff --name-status 6e52793..HEAD` | pass (43 arquivos; sem alheios/temporários) |
+| `grep` por segredos no diff da fase-10 | pass (zero) |
+| `grep -c EXIGEM_CHAVE_IDEMPOTENCIA` (inalterado) + testar/atualizar sem chave/retry | pass (13 rotas; D5) |
+| Paridade de traduções en/pt/es (Fiscal, FiscalNotes) | pass (88/116 chaves idênticas) |
+| `vendor/bin/sail artisan test --compact` (suíte completa no SHA `d922c59`) | **pass — 4 skipped, 1989 passed (16675 assertions)**, 176.82s |
+
+### 7.4 Limitações e pendências
+
+- **fase-8** continua `Sem spec` (pós-MLP) — limitação, não reprova.
+- **D-3 (fase-10):** formato real do `motivo` dos gates de produção não observável no smoke (nenhuma nota em `erro` em produção); classificação permanece defensiva, degradando para "sem classificação" com `motivo_provedor` preservado.
+- **D-1/D-2 (fase-10):** edição cadastral via PATCH e substituir/revogar/renovar certificado — fase futura.
+- **D-4/D-5/D-6 (fase-10):** ambiente não cacheado; pré-requisitos da plataforma só informados; classificação monitorada no smoke.
+- Pendências externas das rodadas anteriores permanecem com dono (fase-9 D-4, desfecho do cancelamento fase-7, allowlist fase-6, RD8/produção → gate humano; **merge para `main` exclusivamente humano**).
+
+### 7.5 Veredito final (re-revisão)
+
+**Aprovado (`ok`).** A fase-10 integra-se sem regressão às fases 1–7/9 (checklist da fase-3 estendido, motivos de gate nas notas da fase-6, rotas/UI/traduções coerentes); critérios macro §5 item 12 e RD8/RD21 rastreados até código + teste + smoke real; suíte completa verde (**1989 passed, 4 skipped**) no SHA do épico; diff íntegro (sem segredos/alheios/temporários); contratos 2.0.0 pinados. Nenhum achado de código aberto; pendências restantes são externas/dívidas com dono e não reabrem implementação — a virada efetiva de qualquer venue para produção é gate humano (RD8) e o merge para `main` é decisão humana exclusiva.
