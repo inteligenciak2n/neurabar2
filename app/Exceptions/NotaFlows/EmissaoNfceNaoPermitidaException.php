@@ -27,6 +27,7 @@ final class EmissaoNfceNaoPermitidaException extends RuntimeException
         'documento_indisponivel',
         'documento_resposta_invalida',
         'documento_temporariamente_indisponivel',
+        'documento_nao_editavel',
     ];
 
     public function __construct(private readonly string $codigo)

@@ -240,6 +240,7 @@ class RegisterPaymentAction
             }
 
             $attendance->update(['party_size' => $partySize]);
+            $this->aplicarDocumentoConsumidor($billAttendances, $validated['customer_document'] ?? null);
 
             if ($creditUsed > 0.01) {
                 $lockedLedgerCredit = $this->tableCreditService->availableBalance($attendance, true);
@@ -387,6 +388,8 @@ class RegisterPaymentAction
                     ]);
                 }
             }
+
+            $this->aplicarDocumentoConsumidor($targets, $validated['customer_document'] ?? null);
 
             $otherOpenAttendances = $contextAttendance->service_location_id !== null
                 ? Attendance::query()
@@ -1007,6 +1010,27 @@ class RegisterPaymentAction
         }
 
         return $result;
+    }
+
+    /**
+     * Grava o documento do consumidor via model/mutator antes de fechar a comanda (D3).
+     *
+     * @param  iterable<int, Attendance>  $atendimentos
+     */
+    private function aplicarDocumentoConsumidor(iterable $atendimentos, ?string $documento): void
+    {
+        if ($documento === null || trim($documento) === '') {
+            return;
+        }
+
+        foreach ($atendimentos as $atendimento) {
+            if (! $atendimento instanceof Attendance) {
+                continue;
+            }
+
+            $atendimento->customer_document = $documento;
+            $atendimento->save();
+        }
     }
 
     /**

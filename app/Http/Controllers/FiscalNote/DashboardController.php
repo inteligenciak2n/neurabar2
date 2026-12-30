@@ -24,8 +24,9 @@ class DashboardController extends Controller
 
         $query = FiscalNote::query()
             ->with([
-                'attendance:id,code,venue_id',
+                'attendance:id,code,venue_id,customer_document',
                 'attendance.orders:id,attendance_id,order_number',
+                'attendance.fiscalNotes:id,attendance_id,tentativa,estado',
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id');

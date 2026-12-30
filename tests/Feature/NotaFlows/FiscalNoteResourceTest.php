@@ -212,6 +212,57 @@ class FiscalNoteResourceTest extends TestCase
                 ->where('notas.data.0.gate_producao', null));
     }
 
+    public function test_mascara_documento_e_nao_expoe_payload(): void
+    {
+        $venue = $this->criarVenueComFiscal();
+
+        $atendimentoSem = $this->criarComandaFechadaPaga($venue);
+        $notaSem = $this->criarNota($venue, $atendimentoSem, [
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'created_at' => now()->subMinutes(3),
+        ]);
+
+        $atendimentoCpf = $this->criarComandaFechadaPaga($venue);
+        $atendimentoCpf->update(['customer_document' => '52998224725']);
+        $notaCpf = $this->criarNota($venue, $atendimentoCpf, [
+            'estado' => FiscalNoteEstado::Rejeitada,
+            'referencia' => (string) Str::uuid(),
+            'payload' => [
+                'emitente' => (string) Str::uuid(),
+                'destinatario' => ['documento' => '52998224725', 'indicador_ie' => 9],
+            ],
+            'created_at' => now()->subMinutes(2),
+        ]);
+
+        $atendimentoCnpj = $this->criarComandaFechadaPaga($venue);
+        $atendimentoCnpj->update(['customer_document' => '11222333000181']);
+        $notaCnpj = $this->criarNota($venue, $atendimentoCnpj, [
+            'estado' => FiscalNoteEstado::Autorizada,
+            'referencia' => (string) Str::uuid(),
+            'payload' => [
+                'emitente' => (string) Str::uuid(),
+                'destinatario' => ['documento' => '11222333000181', 'indicador_ie' => 9],
+            ],
+            'created_at' => now()->subMinute(),
+        ]);
+
+        $resposta = $this->get(route('fiscal-note.index'));
+        $resposta->assertOk()->assertInertia(fn ($page) => $page
+            ->where('notas.data.0.id', (string) $notaCnpj->id)
+            ->where('notas.data.0.documento_consumidor_mascarado', '**.***.333/0001-**')
+            ->where('notas.data.0.acoes.editar_documento', false)
+            ->where('notas.data.1.id', (string) $notaCpf->id)
+            ->where('notas.data.1.documento_consumidor_mascarado', '***.982.247-**')
+            ->where('notas.data.1.acoes.editar_documento', true)
+            ->missing('notas.data.1.payload')
+            ->where('notas.data.2.id', (string) $notaSem->id)
+            ->where('notas.data.2.documento_consumidor_mascarado', null));
+
+        $conteudo = (string) $resposta->getContent();
+        $this->assertStringNotContainsString('52998224725', $conteudo);
+        $this->assertStringNotContainsString('11222333000181', $conteudo);
+    }
+
     public function test_gate_so_em_estado_erro(): void
     {
         $venue = $this->criarVenueComFiscal();

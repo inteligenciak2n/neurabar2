@@ -43,6 +43,72 @@ const acaoEmAndamento = ref(null);
 const modalCancelamento = ref(null);
 const justificativaCancelamento = ref('');
 const cancelando = ref(false);
+const modalDocumento = ref(null);
+const documentoInput = ref('');
+const salvandoDocumento = ref(false);
+const erroDocumento = ref('');
+
+function formatarDocumento(value) {
+    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 14);
+
+    if (digits.length <= 11) {
+        return digits
+            .replace(/^(\d{3})(\d)/, '$1.$2')
+            .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+            .replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+
+    return digits
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
+function abrirDocumento(nota) {
+    modalDocumento.value = nota;
+    documentoInput.value = '';
+    erroDocumento.value = '';
+}
+
+function fecharDocumento() {
+    if (salvandoDocumento.value) {
+        return;
+    }
+
+    modalDocumento.value = null;
+    documentoInput.value = '';
+    erroDocumento.value = '';
+}
+
+function salvarDocumento() {
+    if (!modalDocumento.value || salvandoDocumento.value) {
+        return;
+    }
+
+    salvandoDocumento.value = true;
+    erroDocumento.value = '';
+
+    const digits = String(documentoInput.value ?? '').replace(/\D/g, '');
+
+    router.patch(
+        route('fiscal-note.documento-consumidor', modalDocumento.value.id),
+        { customer_document: digits === '' ? null : digits },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                modalDocumento.value = null;
+                documentoInput.value = '';
+            },
+            onError: (errors) => {
+                erroDocumento.value = errors?.fiscal || errors?.customer_document || '';
+            },
+            onFinish: () => {
+                salvandoDocumento.value = false;
+            },
+        },
+    );
+}
 
 const estados = [
     'aguardando',
@@ -444,6 +510,14 @@ async function copiarChave(chave) {
                             </p>
 
                             <p
+                                v-if="nota.documento_consumidor_mascarado"
+                                class="text-xs text-muted-foreground"
+                                data-documento-consumidor
+                            >
+                                {{ __('CPF/CNPJ') }}: {{ nota.documento_consumidor_mascarado }}
+                            </p>
+
+                            <p
                                 v-if="mostrarMensagem(nota.estado) && nota.mensagem"
                                 class="text-sm text-red-700 dark:text-red-300"
                             >
@@ -577,6 +651,15 @@ async function copiarChave(chave) {
                                 {{ __('Resend') }}
                             </AppButton>
                             <AppButton
+                                v-if="nota.acoes?.editar_documento"
+                                size="sm"
+                                variant="secondary"
+                                data-editar-documento
+                                @click="abrirDocumento(nota)"
+                            >
+                                {{ __('Correct CPF/CNPJ') }}
+                            </AppButton>
+                            <AppButton
                                 v-if="nota.acoes?.reemitir"
                                 size="sm"
                                 variant="accent"
@@ -707,6 +790,44 @@ async function copiarChave(chave) {
                         </p>
                         <p v-if="erroFiscal" class="text-xs text-destructive" data-cancelamento-erro-fiscal>
                             {{ __(erroFiscal, {}, 'FiscalNotes') }}
+                        </p>
+                    </div>
+                </div>
+            </AppConfirmModal>
+
+            <AppConfirmModal
+                :show="modalDocumento !== null"
+                :title="__('Correct CPF/CNPJ')"
+                :message="__('Leave blank to issue without identification')"
+                :confirm-label="__('Save')"
+                :cancel-label="__('Cancel')"
+                :loading="salvandoDocumento"
+                @confirm="salvarDocumento"
+                @cancel="fecharDocumento"
+            >
+                <div v-if="modalDocumento" class="mt-4 space-y-3" data-documento-modal>
+                    <p class="text-xs text-muted-foreground">
+                        {{ __('Order') }} {{ modalDocumento.codigo_comanda ?? '—' }}
+                        <span v-if="modalDocumento.documento_consumidor_mascarado">
+                            · {{ __('CPF/CNPJ') }}: {{ modalDocumento.documento_consumidor_mascarado }}
+                        </span>
+                    </p>
+                    <div class="space-y-1">
+                        <label for="documento-consumidor" class="text-sm font-medium">
+                            {{ __('New CPF/CNPJ') }}
+                        </label>
+                        <input
+                            id="documento-consumidor"
+                            :value="documentoInput"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            class="w-full rounded-md border border-border px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                            :placeholder="__('New CPF/CNPJ')"
+                            @input="documentoInput = formatarDocumento($event.target.value)"
+                        />
+                        <p v-if="erroDocumento" class="text-xs text-destructive" data-documento-erro>
+                            {{ __(erroDocumento, {}, 'FiscalNotes') }}
                         </p>
                     </div>
                 </div>

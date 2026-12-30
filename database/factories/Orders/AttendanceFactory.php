@@ -36,4 +36,9 @@ class AttendanceFactory extends Factory
     {
         return $this->state(['status' => 'closed', 'closed_at' => now()]);
     }
+
+    public function comDocumentoConsumidor(string $documento = '52998224725'): static
+    {
+        return $this->state(['customer_document' => $documento]);
+    }
 }

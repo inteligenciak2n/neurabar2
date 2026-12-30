@@ -63,5 +63,7 @@
     "Debit Card": "Debit Card",
     "Pix": "Pix",
     "Other": "Other",
-    "This is a preview. Orders cannot be placed from here.": "This is a preview. Orders cannot be placed from here."
+    "This is a preview. Orders cannot be placed from here.": "This is a preview. Orders cannot be placed from here.",
+    "CPF/CNPJ on the invoice (optional)": "CPF/CNPJ on the invoice (optional)",
+    "Without a CPF/CNPJ the invoice is issued without identification": "Without a CPF/CNPJ the invoice is issued without identification"
 }

@@ -11,11 +11,13 @@ use App\Models\Fiscal\FiscalNote;
 use App\Models\Orders\Attendance;
 use App\Models\Orders\OrderItem;
 use App\Models\Settings\VenueFiscalSettings;
+use App\Rules\ValidTaxId;
 use App\Support\NotaFlows\MontagemEmissao;
 use App\Support\NotaFlows\RateioFiscal;
 use App\Support\NotaFlows\SnapshotFiscalItem;
 use App\Support\NotaFlows\TPagMapeamento;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -185,12 +187,55 @@ final class MontarEmissaoNfceAction
             'presenca' => $presenca,
         ];
 
+        if ($attendance->customer_document !== null) {
+            $payload['destinatario'] = $this->destinatario($attendance, $canal);
+        }
+
         return new MontagemEmissao(
             payload: $payload,
             snapshots: $snapshots,
             valorTotal: RateioFiscal::formatarCentavos($grandTotalCentavos, 2),
             canal: $canal,
         );
+    }
+
+    /**
+     * Destinatário NFC-e (D4): documento + indicador_ie=9, nome só no delivery e 2–60 chars.
+     *
+     * @return array{documento: string, indicador_ie: int, nome?: string}
+     */
+    private function destinatario(Attendance $attendance, CanalFiscal $canal): array
+    {
+        $documento = $attendance->customer_document;
+
+        if (! is_string($documento)) {
+            throw new EmissaoNfceBloqueadaException('documento_consumidor_invalido');
+        }
+
+        $validador = Validator::make(
+            ['documento' => $documento],
+            ['documento' => [new ValidTaxId]],
+        );
+
+        if ($validador->fails()) {
+            throw new EmissaoNfceBloqueadaException('documento_consumidor_invalido');
+        }
+
+        $destinatario = [
+            'documento' => $documento,
+            'indicador_ie' => 9,
+        ];
+
+        if ($canal === CanalFiscal::Delivery) {
+            $nome = trim((string) $attendance->customer_identifier);
+            $tamanho = mb_strlen($nome);
+
+            if ($tamanho >= 2 && $tamanho <= 60) {
+                $destinatario['nome'] = mb_substr($nome, 0, 60);
+            }
+        }
+
+        return $destinatario;
     }
 
     /**

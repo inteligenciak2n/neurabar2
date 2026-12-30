@@ -7,6 +7,7 @@ use App\Enums\PaymentMethod;
 use App\Models\Menu\ModifierOption;
 use App\Models\Menu\Product;
 use App\Models\Menu\ProductVariation;
+use App\Rules\ValidTaxId;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,11 +18,25 @@ class StoreDeliveryOrderRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('customer_document')) {
+            return;
+        }
+
+        $valor = $this->input('customer_document');
+
+        if (is_string($valor) && trim($valor) === '') {
+            $this->merge(['customer_document' => null]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
             'fulfillment_type' => ['required', Rule::enum(FulfillmentType::class)],
+            'customer_document' => ['nullable', 'string', 'max:18', new ValidTaxId],
 
             'customer' => ['required', 'array'],
             'customer.name' => ['required', 'string', 'max:255'],

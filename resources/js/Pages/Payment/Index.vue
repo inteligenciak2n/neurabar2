@@ -1267,8 +1267,28 @@ const form = useForm({
     discount_reason: '',
     apply_cover: true,
     apply_service_fee: true,
+    customer_document: null,
     methods: [],
 });
+
+const customerDocument = ref('');
+
+function formatCustomerDocument(value) {
+    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 14);
+
+    if (digits.length <= 11) {
+        return digits
+            .replace(/^(\d{3})(\d)/, '$1.$2')
+            .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+            .replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+
+    return digits
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d)/, '$1-$2');
+}
 
 const openConfirmModal = () => {
     if (!canSubmit.value) {
@@ -1320,6 +1340,7 @@ const submitPayment = () => {
     form.discount_reason = appliedDiscountAmount.value > 0.009 ? String(discountReason.value ?? '').trim() : '';
     form.apply_cover = applyCover.value;
     form.apply_service_fee = applyServiceFee.value;
+    form.customer_document = customerDocument.value.replace(/\D/g, '') || null;
     form.methods = localMethods.value
         .map((row) => ({
             type: row.type,
@@ -1340,6 +1361,8 @@ const submitPayment = () => {
             discountInput.value = syncedDiscount.amount > 0.009 ? syncedDiscount.amount.toFixed(2) : '';
             discountReason.value = syncedDiscount.reason;
             showDiscountEditor.value = false;
+            customerDocument.value = '';
+            form.customer_document = null;
             localMethods.value = defaultPaymentRows();
         },
         onError: (errors) => {
@@ -2115,6 +2138,32 @@ function formatCurrency(value) {
                         >
                             {{ __('Use table credit') }}
                         </button>
+                    </div>
+
+                    <div class="mt-4 space-y-1" data-customer-document>
+                        <label
+                            for="payment-customer-document"
+                            class="block text-xs font-medium text-slate-600 dark:text-slate-300"
+                        >
+                            {{ __('CPF/CNPJ on the invoice (optional)') }}
+                        </label>
+                        <input
+                            id="payment-customer-document"
+                            :value="customerDocument"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            data-customer-document-input
+                            class="box-border w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#263445] focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                            :placeholder="__('CPF/CNPJ on the invoice (optional)')"
+                            @input="customerDocument = formatCustomerDocument($event.target.value)"
+                        />
+                        <p class="text-xs text-slate-500 dark:text-slate-400" data-customer-document-hint>
+                            {{ __('Without a CPF/CNPJ the invoice is issued without identification') }}
+                        </p>
+                        <p v-if="form.errors.customer_document" class="text-xs font-medium text-red-600">
+                            {{ __(form.errors.customer_document) }}
+                        </p>
                     </div>
 
                     <div v-if="chargeNow > 0.01" class="mt-4 space-y-3">

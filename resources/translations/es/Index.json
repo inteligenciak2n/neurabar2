@@ -596,5 +596,7 @@
     "Top attendants": "Principales asistentes",
     "Orders": "Pedidos",
     "Fiscal Note": "Nota fiscal",
-    "Fiscal note module scaffold.": "Andamiaje del módulo de notas fiscales."
+    "Fiscal note module scaffold.": "Andamiaje del módulo de notas fiscales.",
+    "CPF/CNPJ on the invoice (optional)": "CPF/CNPJ en la nota (opcional)",
+    "Without a CPF/CNPJ the invoice is issued without identification": "Sin CPF/CNPJ la nota fiscal se emite sin identificación"
 }

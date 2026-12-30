@@ -4,6 +4,7 @@ namespace App\Http\Requests\Payment;
 
 use App\Enums\PaymentMethod;
 use App\Models\Settings\CoverChargeOption;
+use App\Rules\ValidTaxId;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,10 +15,24 @@ class StorePaymentRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('customer_document')) {
+            return;
+        }
+
+        $valor = $this->input('customer_document');
+
+        if (is_string($valor) && trim($valor) === '') {
+            $this->merge(['customer_document' => null]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
+            'customer_document' => ['nullable', 'string', 'max:18', new ValidTaxId],
             'scope' => ['sometimes', 'in:table,tab'],
             'attendance_ids' => ['sometimes', 'array', 'min:1'],
             'attendance_ids.*' => ['required', 'uuid'],

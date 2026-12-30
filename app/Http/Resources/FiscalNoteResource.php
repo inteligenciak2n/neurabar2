@@ -49,6 +49,7 @@ class FiscalNoteResource extends JsonResource
                 : null,
             'motivo_detalhe' => $this->motivo_detalhe,
             'valor_total' => (string) $this->valor_total,
+            'documento_consumidor_mascarado' => $this->documentoConsumidorMascarado(),
             'referencia' => $this->referencia,
             'ambiente' => $this->ambiente,
             'numero' => $this->numero,
@@ -80,6 +81,7 @@ class FiscalNoteResource extends JsonResource
                 'reenviar' => $this->estado->podeReenviar($this->motivo_codigo),
                 'reemitir' => $this->estado->podeReemitir()
                     && ($this->referencia === null || $this->estado === FiscalNoteEstado::Rejeitada),
+                'editar_documento' => $this->podeEditarDocumento(),
                 'sincronizar' => $this->podeSincronizarManual() && $this->referencia !== null,
                 'cancelar' => $this->estado->podeCancelar()
                     && $this->referencia !== null
@@ -92,5 +94,43 @@ class FiscalNoteResource extends JsonResource
                     ], true),
             ],
         ];
+    }
+
+    /**
+     * Máscara do documento do consumidor (D7): nunca expõe o número completo.
+     */
+    private function documentoConsumidorMascarado(): ?string
+    {
+        $documento = $this->attendance?->customer_document;
+
+        if (! is_string($documento)) {
+            return null;
+        }
+
+        return match (strlen($documento)) {
+            11 => sprintf('***.%s.%s-**', substr($documento, 3, 3), substr($documento, 6, 3)),
+            14 => sprintf('**.***.%s/%s-**', substr($documento, 5, 3), substr($documento, 8, 4)),
+            default => null,
+        };
+    }
+
+    private function podeEditarDocumento(): bool
+    {
+        if ($this->estado !== FiscalNoteEstado::Rejeitada || $this->attendance === null) {
+            return false;
+        }
+
+        $notas = $this->attendance->relationLoaded('fiscalNotes')
+            ? $this->attendance->fiscalNotes
+            : FiscalNote::query()->where('attendance_id', $this->attendance_id)->get();
+
+        if ((int) $notas->max('tentativa') !== (int) $this->tentativa) {
+            return false;
+        }
+
+        $notaId = (string) $this->id;
+
+        return ! $notas->contains(static fn (FiscalNote $existente): bool => (string) $existente->id !== $notaId
+            && $existente->estado->viva());
     }
 }
