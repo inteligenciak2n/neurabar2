@@ -1,7 +1,7 @@
 # Integração Neurabar ↔ NotaFlows — Roadmap
 
 > Roadmap macro gerado por `jupiter-cria-plano`. Detalhamento de cada fase: `mercurio-detalha-plano`.
-> Data: 2026-12-17 · revisado 2026-12-21 · **revisado 2026-12-28** (transferência de representante via M2M + correções de contrato). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/guias/transferencia`, `/docs/guias/conceitos`, `/docs/openapi/v1-revendedor.yaml`.
+> Data: 2026-12-17 · revisado 2026-12-21 · revisado 2026-12-28 (transferência M2M) · **revisado 2026-12-30** (ativação de produção via API). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante, 2.1.0), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/guias/transferencia`, `/docs/guias/conceitos`, `/docs/guias/ativacao-producao`, `/docs/openapi/v1-revendedor.yaml`.
 
 ## 1. Objetivo, visão e resultado esperado
 
@@ -58,6 +58,8 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | **Correção de inconsistência (2026-12-21):** rotas de credenciais delegadas respondem **`403 vinculo_sem_escopo`** (código novo) quando o vínculo não tem `organizacoes:provisionar` — substitui a mensagem enganosa `escopo_insuficiente` que reportamos no smoke da fase-2; pré-condição do vínculo documentada nas specs. Novo guia **Conceitos** (representante, organização, canais varejo/atacado, unicidade global do `documento`, responsabilidade financeira) | `/docs/changelog` 2026-12-21, `/docs/guias/conceitos` |
 | **Quebra potencial (2026-12-22):** provisionamento atacado recusa `usuario_inicial.email` com **`422 email_dominio_do_representante`** quando o domínio é o mesmo de `revendedores.email_faturamento` (prova de titularidade — o representante não pode controlar a caixa do titular); correção exige nova `Idempotency-Key`. `email_faturamento` passa a ser obrigatório em todo representante | `/docs/changelog` 2026-12-22 |
 | Arbitragem (2026-12-23): `em_arbitragem` é decidida pelo suporte da plataforma (aprovar/recusar com observação); gatilhos: 3ª recusa do par em 90 dias, silêncio de A, dado legado, sem titular elegível, origem suspensa/encerrada; B só recebe webhook após a decisão | `/docs/changelog` 2026-12-23 |
+| **Ativação de produção via API (guia novo):** todo emitente nasce em `homologacao`; a troca é `PATCH /v1/emitentes/{referencia}` com `{"ambiente":"producao"\|"homologacao"}` (ida e volta, sem carência; cada nota carrega o ambiente do emitente no momento da solicitação). Gate do certificado: `POST /v1/certificados/{referencia}/testar` testa contra a SEFAZ em homologação e grava `testado_em` (corpo ignorado; `200 {dados:{disponivel,codigo_status,testado_em}}`; erros `422 emitente_nao_encontrado`, `409 certificado_nao_ativo`, `502 sefaz_resposta_ilegivel`, `503 sefaz_indisponivel`). Ambas as rotas aceitam **credencial delegada** (`organizacoes:gerir` / `certificados:gerir` — escopos do vínculo RD16) e **já constam do contrato pinado** (`v1.yaml` 2.0.0: `patch_v1_emitentes_referencia`, `post_v1_certificados_referencia_testar` — a fase-3 não as cobriu). Emissão em produção é **fail-closed**: sem os pré-requisitos, a nota termina em `erro` com motivo (`producao_desabilitada`, `certificado_nao_testado`, `municipio_nfse_nao_habilitado`, `csrt_nao_configurado`, `FalhaAntesDoEnvio`) e nada é enviado à SEFAZ | `/docs/guias/ativacao-producao`, `docs/plans/notaflows/contracts/v1.yaml:435,1286` |
+| Pré-requisitos da **plataforma** (não controláveis via API): `FISCAL_PRODUCAO_HABILITADA=true` (chave global, desligada por padrão), par CSRT de produção por UF exigente (PR, SC, PE, AL, MT, PB, TO), responsável técnico (`infRespTec`, NT 2018.005), município habilitado em produção (NFS-e) | `/docs/guias/ativacao-producao` §Pré-requisitos |
 
 ## 5. Requisitos e regras consolidados
 
@@ -73,6 +75,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 9. Falhas fail-closed: 403 `emissao_bloqueada_por_inadimplencia`/`teto_de_consumo_atingido` e `revendedor_suspenso`/`revendedor_encerrado` bloqueiam emissão e sinalizam o venue; 401/5xx → retry com backoff; nunca emitir duplicado (idempotência do provedor + replay tolerado).
 10. Ambiente: emitentes nascem em **homologação**; produção exige habilitação na NotaFlows + certificado testado pelo venue.
 11. **Transferência de organização existente (RD17/RD18):** quando o provisionamento responder `409 organizacao_documento_duplicado`, o Neurabar dispara `POST /v1/transferencias` (mesmos escopos do vínculo — RD16) e acompanha o estado no painel (`solicitada`/`consentida`/`concluida`/`recusada`/`em_arbitragem`/`cancelada`/`expirada`), informando o operador para o titular consentir em até 72 h; na `concluida`, retoma o fluxo da fase-2 (vínculo local + credencial delegada própria). `409 organizacao_em_varejo` → sinalizar conversão manual com a NotaFlows (RD19).
+12. **Ativação de produção (RD21, fase-10):** o admin do venue testa o certificado (`POST /v1/certificados/{ref}/testar` — grava `testado_em`) e alterna o ambiente do emitente (`PATCH /v1/emitentes/{ref}` com `{"ambiente":"producao"|"homologacao"}`, ida e volta); o checklist de produção exige certificado **testado** + CSC + ambiente `producao`; os gates da plataforma (chave global, CSRT, responsável técnico) são sinalizados como pendências e os motivos de erro (`certificado_nao_testado`, `producao_desabilitada`, …) aparecem como estados visíveis nas notas — fail-closed, sem bypass.
 
 **Não funcionais:** segredos por venue (credencial delegada + segredo de webhook) criptografados em repouso; PFX/senha de certificado em trânsito sem persistência; auditoria de ações fiscais (`AuditLog` existente); observabilidade de emissões (log por nota) e de entregas de webhook; testes com `Http::fake` seguindo o padrão do projeto.
 
@@ -87,7 +90,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD5 | **Certificado A1 enviado via API M2M** (`certificados:gerir` na credencial delegada): o admin do venue faz upload do PFX pelo Neurabar — sem idas ao painel NotaFlows. PFX/senha não persistidos; vencimento sinalizado via webhook `certificado.vencendo` | confirmada (revisada 2026-12-21) |
 | RD6 | MVP cobre emissão, status, XML/PDF e **cancelamento**; CCe, inutilização e NFe fora | confirmada |
 | RD7 | Sincronização de status: **webhook primário** — o Neurabar registra o webhook de cada org via credencial delegada (`webhooks:gerir`, agora concedível; indisponível até 2026-12-18) — com **polling de reconciliação** como fallback para eventos perdidos | confirmada (revisada 2026-12-21) |
-| RD8 | **Homologação primeiro**; go-live em produção é gate operacional externo (NotaFlows + certificados testados) | confirmada |
+| RD8 | **Homologação primeiro**; a virada para produção é **autosserviço via API** (`PATCH /v1/emitentes/{ref}` + teste do certificado) com pré-requisitos da plataforma NotaFlows (chave global, CSRT, responsável técnico) ainda externos | confirmada (revisada 2026-12-30) |
 | RD9 | **Cobrança atacado entra no roadmap** como fase pós-MLP (consumo, faturas, dívidas, teto, repasse) | confirmada |
 | RD10 | Credenciais delegadas e segredos de webhook por venue armazenados com criptografia Laravel (`Crypt`); perda de segredo resolvida por rotação (credencial) ou recriação (webhook) | proposta |
 | RD11 | `FiscalNote` (conexão operacional do venue) rastreia referência/tipo/estado/ambiente e vínculos com pedido; mapeamento venue↔organização NotaFlows na conexão `saas` | proposta |
@@ -100,6 +103,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD18 | No `409 organizacao_documento_duplicado`, o Neurabar **dispara o pedido, acompanha o estado e informa** o operador (consentimento do titular em 72 h); sem bloqueio silencioso nem tentativa de contornar a unicidade | confirmada (2026-12-28) |
 | RD19 | **Conversão varejo→atacado é manual** (`409 organizacao_em_varejo` — transferência M2M não cobre): o Neurabar sinaliza a situação e aguarda a NotaFlows; depois da conversão, retoma o fluxo normal de vínculo | confirmada (2026-12-28) |
 | RD20 | `usuario_inicial.email` é sempre o e-mail do **titular do venue** (nunca e-mail gerado no domínio do Neurabar); validação local antecipa o `422 email_dominio_do_representante` com aviso amigável — ajuste incorporado à fase-9 | proposta (nova) |
+| RD21 | **Ativação de produção é autosserviço do venue** (papéis `owner`/`general_manager`, na página Fiscal do Settings): testar certificado + alternar ambiente com ida e volta; o backoffice Neurabar acompanha; pré-requisitos da plataforma viram pendências sinalizadas, nunca bypass | confirmada (2026-12-30) |
 
 ## 7. Arquitetura em nível macro
 
@@ -185,6 +189,14 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 - **Não entra:** conversão varejo→atacado (manual — RD19); decisões da origem A (o Neurabar é destino no MLP); webhook de resultado (fase-6); decisões de arbitragem (suporte da plataforma — o Neurabar só acompanha o estado).
 - **Riscos:** consentimento do titular expira em 72 h (UX de aviso e re-disparo); limite mensal de 5 solicitações/representante (`429 limite_de_solicitacoes_atingido` — sinalizar e agendar para o mês seguinte); janela de decisão da origem (7 dias, silêncio → arbitragem — estado acompanhado); e-mail do titular no domínio do representante (RD20); pedido duplicado/vinculação prévia viram estados, não erros fatais.
 
+### fase-10 — Ativação de produção (testar certificado + trocar ambiente)
+- **Objetivo/valor:** o venue sai de homologação para produção **sozinho, pelo Neurabar** — testa o certificado contra a SEFAZ e alterna o ambiente do emitente — com os gates de produção visíveis (fail-closed, sem nota real gerada por engano).
+- **Entrega macro:** action `POST /v1/certificados/{ref}/testar` (credencial delegada, `certificados:gerir`; corpo ignorado; `testado_em` refletido no checklist; erros 409/422/502/503 com UX), action `PATCH /v1/emitentes/{ref}` com `{"ambiente":"producao"|"homologacao"}` (ida e volta, `organizacoes:gerir`), checklist "pronto para produção" (emitente + certificado **testado** + CSC + ambiente `producao`), mapeamento dos motivos de erro dos gates (`producao_desabilitada`, `certificado_nao_testado`, `csrt_nao_configurado`, `municipio_nfse_nao_habilitado`) como estados visíveis nas notas, sinalização dos pré-requisitos da plataforma (chave global, CSRT por UF exigente, responsável técnico) como pendências informadas, runbook de ativação por venue. Absorve as dívidas fase-3 D-1 (PATCH emitente) e D-2 (testar certificado).
+- **Critério de conclusão:** em homologação com `Http::fake`, o fluxo completo (testar → alternar para produção → checklist reflete `testado_em` + ambiente) passa ponta a ponta; smoke real em homologação (`testar` com certificado ativo → 200 com `testado_em`; PATCH ida/volta) registrado — a virada efetiva para produção é gate humano (RD8, chave global da NotaFlows).
+- **Dependências:** fase-3 (emitente/certificado/CSC), fase-6 (estados/motivos de erro visíveis nas notas)
+- **Não entra:** habilitação dos pré-requisitos da plataforma (externos — sinalizados); NFS-e municipal (fora); renovação automática de certificado (fase futura).
+- **Riscos:** `testar` depende da SEFAZ de homologação (`503 sefaz_indisponivel`/`502` — retry manual com aviso); ida e volta de ambiente não tem carência — cada nota carrega o ambiente no momento (aviso na UX); nota em `erro` por gate precisa de diagnóstico claro (motivo no painel); troca de ambiente por papel indevido (permissoes owner/general_manager — RD21).
+
 ## 9. Sequência, paralelismo, caminho crítico e gates
 
 ```
@@ -192,13 +204,14 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
                  │              │
                  ├──▶ fase-4 ───┘
                  ├──▶ fase-9 (paralela após fase-2; MLP)
-                 └──▶ fase-8 (paralela após fase-2; pós-MLP)
+                 ├──▶ fase-8 (paralela após fase-2; pós-MLP)
+                 └──▶ fase-10 (após fase-3 + fase-6; pós-MLP, pré-go-live)
 ```
 
 - **Caminho crítico:** 1→2→3→5→6→7.
-- **Paralelismo real:** fase-4 com fase-3 (ambas após fase-2); fase-9 e fase-8 independentes de 3–7.
+- **Paralelismo real:** fase-4 com fase-3 (ambas após fase-2); fase-9 e fase-8 independentes de 3–7; fase-10 após fase-3 e fase-6.
 - **Gates:** G1 após fase-1 (cliente estável, specs 2.0.0 pinadas); G2 após fase-5 (primeira NFC-e pendente real em homologação); G3 após fase-7 (MLP completo em homologação — decisão humana de seguir para produção, RD8).
-- **MLP:** fases 1–7 + fase-9; **pós-MLP:** fase-8 (+ NFe/CCe/inutilização/contingência em fases futuras).
+- **MLP:** fases 1–7 + fase-9; **pós-MLP:** fase-8 (cobrança atacado) e **fase-10 (ativação de produção — pré-go-live)** (+ NFe/CCe/inutilização/contingência em fases futuras).
 
 ## 10. Riscos, mitigação, premissas e pendências
 
@@ -217,6 +230,9 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | Limite mensal de 5 transferências por representante (`429`) | adoção de clientes existentes atrasa | sinalizar e agendar para o mês seguinte; alinhar eventual aumento com a NotaFlows |
 | `422 email_dominio_do_representante` no provisionamento | provisionamento falha com e-mail gerado | coletar o e-mail real do titular (RD20); validação local amigável |
 | Caso Cardinal: org em varejo (conversão manual) | primeiro cliente real parado na fase-3 | RD19: sinalizar e aguardar a conversão da NotaFlows; retomar o vínculo após a conversão |
+| Nota em produção termina em `erro` por gate da plataforma (`producao_desabilitada`, `csrt_nao_configurado`, responsável técnico) | emissão real bloqueada sem diagnóstico | fase-10: motivos de erro visíveis no painel + runbook de pré-requisitos por venue; fail-closed é o comportamento correto |
+| Troca de ambiente ida e volta sem carência | nota emitida no ambiente errado | fase-10: aviso na UX ("cada nota carrega o ambiente no momento"); auditoria da troca |
+| `testar` depende da SEFAZ de homologação | ativação atrasa por indisponibilidade externa | retry manual com aviso (`503 sefaz_indisponivel`/`502`); runbook |
 
 **Premissas:** credencial revendedor mantém escopos `organizacoes:provisionar` (+ `cobranca:atacado` para a fase-8); `escopos_maximos` do revendedor inclui os 5 escopos do MLP (RD16); `limite_organizacoes` comporta a base de venues; token 900 s permanece; homologação aceita emitentes de teste sem certificado testado (produção exige); `email_faturamento` do representante está preenchido na NotaFlows (obrigatório desde 2026-12-22).
 
@@ -235,7 +251,8 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-7 | Cancelamento de NFC-e | [fase-7-cancelamento-nfce.md](fase-7-cancelamento-nfce.md) | Implementada |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
 | fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Implementada |
+| fase-10 | Ativação de produção (testar certificado + trocar ambiente) | - | Sem spec |
 
 ## 12. Próximo passo
 
-Retomar a execução com `sol-roda-plano`: (1) fechar o smoke da fase-3 (certificado A1 — pendente da conversão manual da Cardinal na NotaFlows, RD19) e integrá-la ao épico; (2) detalhar a `fase-9 — Transferência de organização existente` com `mercurio-detalha-plano` (elegível: depende só da fase-2, já implementada), seguida da `fase-4 — Catálogo fiscal de produtos`.
+Retomar a execução com `sol-roda-plano`: detalhar a **`fase-10 — Ativação de produção`** com `mercurio-detalha-plano` (elegível: depende de fase-3 e fase-6, ambas `Implementada`; contratos já pinados com as rotas `PATCH /v1/emitentes/{ref}` e `POST /v1/certificados/{ref}/testar`). A `fase-8` (cobrança atacado, pós-MLP) permanece na fila.

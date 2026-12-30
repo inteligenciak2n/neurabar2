@@ -43,3 +43,4 @@
 |venus-revisa-plano|3442897|$0.0980|2026-12-29T14:41:31-03:00|docs/plans/notaflows/fase-7-cancelamento-nfce.md|fase-7|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|4006356|$0.1814|2026-12-29T14:47:50-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |sol-roda-plano|409481942*|$16.9518|2026-12-29T14:47:56-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
+|jupiter-cria-plano|6483663|$0.1606|2026-12-30T09:32:15-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
