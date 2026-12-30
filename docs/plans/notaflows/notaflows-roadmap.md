@@ -1,7 +1,7 @@
 # Integração Neurabar ↔ NotaFlows — Roadmap
 
 > Roadmap macro gerado por `jupiter-cria-plano`. Detalhamento de cada fase: `mercurio-detalha-plano`.
-> Data: 2026-12-17 · revisado 2026-12-21 · revisado 2026-12-28 (transferência M2M) · **revisado 2026-12-30** (ativação de produção via API). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante, 2.1.0), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/guias/transferencia`, `/docs/guias/conceitos`, `/docs/guias/ativacao-producao`, `/docs/openapi/v1-revendedor.yaml`.
+> Data: 2026-12-17 · revisado 2026-12-21 · revisado 2026-12-28 (transferência M2M) · revisado 2026-12-30 (ativação de produção via API; **CPF/CNPJ na nota — fase-11**). Contratos NotaFlows: **2.0.0** — `v1.yaml` (integrador), `v1-revendedor.yaml` (representante, 2.1.0), `v1-admin.yaml` (admin interno); prefixo `/api/v1` mantido. Fontes: `/docs/changelog`, `/docs/guias/revendedores`, `/docs/guias/emissao-nfe`, `/docs/guias/transferencia`, `/docs/guias/conceitos`, `/docs/guias/ativacao-producao`, `/docs/openapi/v1-revendedor.yaml`.
 
 ## 1. Objetivo, visão e resultado esperado
 
@@ -60,6 +60,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | Arbitragem (2026-12-23): `em_arbitragem` é decidida pelo suporte da plataforma (aprovar/recusar com observação); gatilhos: 3ª recusa do par em 90 dias, silêncio de A, dado legado, sem titular elegível, origem suspensa/encerrada; B só recebe webhook após a decisão | `/docs/changelog` 2026-12-23 |
 | **Ativação de produção via API (guia novo):** todo emitente nasce em `homologacao`; a troca é `PATCH /v1/emitentes/{referencia}` com `{"ambiente":"producao"\|"homologacao"}` (ida e volta, sem carência; cada nota carrega o ambiente do emitente no momento da solicitação). Gate do certificado: `POST /v1/certificados/{referencia}/testar` testa contra a SEFAZ em homologação e grava `testado_em` (corpo ignorado; `200 {dados:{disponivel,codigo_status,testado_em}}`; erros `422 emitente_nao_encontrado`, `409 certificado_nao_ativo`, `502 sefaz_resposta_ilegivel`, `503 sefaz_indisponivel`). Ambas as rotas aceitam **credencial delegada** (`organizacoes:gerir` / `certificados:gerir` — escopos do vínculo RD16) e **já constam do contrato pinado** (`v1.yaml` 2.0.0: `patch_v1_emitentes_referencia`, `post_v1_certificados_referencia_testar` — a fase-3 não as cobriu). Emissão em produção é **fail-closed**: sem os pré-requisitos, a nota termina em `erro` com motivo (`producao_desabilitada`, `certificado_nao_testado`, `municipio_nfse_nao_habilitado`, `csrt_nao_configurado`, `FalhaAntesDoEnvio`) e nada é enviado à SEFAZ | `/docs/guias/ativacao-producao`, `docs/plans/notaflows/contracts/v1.yaml:435,1286` |
 | Pré-requisitos da **plataforma** (não controláveis via API): `FISCAL_PRODUCAO_HABILITADA=true` (chave global, desligada por padrão), par CSRT de produção por UF exigente (PR, SC, PE, AL, MT, PB, TO), responsável técnico (`infRespTec`, NT 2018.005), município habilitado em produção (NFS-e) | `/docs/guias/ativacao-producao` §Pré-requisitos |
+| Destinatário na NFC-e (1.6.0): `destinatario` **opcional** com CPF/CNPJ de consumidor não contribuinte, `indicador_ie=9`, **sem** endereço, IE ou id estrangeiro; o XML monta `dest` com `indIEDest=9` e não monta `enderDest`; nota sem destinatário continua válida. No Neurabar: `Attendance.customer_identifier` hoje guarda **nome** (não CPF — `PlaceDeliveryOrderAction.php:153`); o mapper de emissão não monta `destinatario`; a regra `App\Rules\ValidTaxId` (CPF/CNPJ com dígitos verificadores) já existe e é reutilizável | `/docs/guias/emissao-nfe` §NFCe, `/docs/changelog` 1.6.0, `app/Models/Orders/Attendance.php`, `app/Actions/NotaFlows/MontarEmissaoNfceAction.php` |
 
 ## 5. Requisitos e regras consolidados
 
@@ -76,6 +77,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 10. Ambiente: emitentes nascem em **homologação**; produção exige habilitação na NotaFlows + certificado testado pelo venue.
 11. **Transferência de organização existente (RD17/RD18):** quando o provisionamento responder `409 organizacao_documento_duplicado`, o Neurabar dispara `POST /v1/transferencias` (mesmos escopos do vínculo — RD16) e acompanha o estado no painel (`solicitada`/`consentida`/`concluida`/`recusada`/`em_arbitragem`/`cancelada`/`expirada`), informando o operador para o titular consentir em até 72 h; na `concluida`, retoma o fluxo da fase-2 (vínculo local + credencial delegada própria). `409 organizacao_em_varejo` → sinalizar conversão manual com a NotaFlows (RD19).
 12. **Ativação de produção (RD21, fase-10):** o admin do venue testa o certificado (`POST /v1/certificados/{ref}/testar` — grava `testado_em`) e alterna o ambiente do emitente (`PATCH /v1/emitentes/{ref}` com `{"ambiente":"producao"|"homologacao"}`, ida e volta); o checklist de produção exige certificado **testado** + CSC + ambiente `producao`; os gates da plataforma (chave global, CSRT, responsável técnico) são sinalizados como pendências e os motivos de erro (`certificado_nao_testado`, `producao_desabilitada`, …) aparecem como estados visíveis nas notas — fail-closed, sem bypass.
+13. **CPF/CNPJ do consumidor na NFC-e (RD22, fase-11):** campo **opcional** de CPF/CNPJ na finalização do pedido (checkout do delivery e fechamento da comanda no salão), validado com `ValidTaxId`; quando informado, o mapper inclui `destinatario` (`documento` + nome se disponível, `indicador_ie=9`, sem endereço); nota sem destinatário continua válida.
 
 **Não funcionais:** segredos por venue (credencial delegada + segredo de webhook) criptografados em repouso; PFX/senha de certificado em trânsito sem persistência; auditoria de ações fiscais (`AuditLog` existente); observabilidade de emissões (log por nota) e de entregas de webhook; testes com `Http::fake` seguindo o padrão do projeto.
 
@@ -104,6 +106,7 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 | RD19 | **Conversão varejo→atacado é manual** (`409 organizacao_em_varejo` — transferência M2M não cobre): o Neurabar sinaliza a situação e aguarda a NotaFlows; depois da conversão, retoma o fluxo normal de vínculo | confirmada (2026-12-28) |
 | RD20 | `usuario_inicial.email` é sempre o e-mail do **titular do venue** (nunca e-mail gerado no domínio do Neurabar); validação local antecipa o `422 email_dominio_do_representante` com aviso amigável — ajuste incorporado à fase-9 | proposta (nova) |
 | RD21 | **Ativação de produção é autosserviço do venue** (papéis `owner`/`general_manager`, na página Fiscal do Settings): testar certificado + alternar ambiente com ida e volta; o backoffice Neurabar acompanha; pré-requisitos da plataforma viram pendências sinalizadas, nunca bypass | confirmada (2026-12-30) |
+| RD22 | **CPF/CNPJ na nota é opcional** e capturado na finalização do pedido (checkout delivery + fechamento da comanda), aceitando CPF ou CNPJ validados (`ValidTaxId`); quando informado, `destinatario` com `indicador_ie=9` (sem endereço); `customer_identifier` (nome) não muda | confirmada (2026-12-30) |
 
 ## 7. Arquitetura em nível macro
 
@@ -197,6 +200,15 @@ Permitir que cada venue (tenant) do Neurabar emita **NFC-e (modelo 65)** para se
 - **Não entra:** habilitação dos pré-requisitos da plataforma (externos — sinalizados); NFS-e municipal (fora); renovação automática de certificado (fase futura).
 - **Riscos:** `testar` depende da SEFAZ de homologação (`503 sefaz_indisponivel`/`502` — retry manual com aviso); ida e volta de ambiente não tem carência — cada nota carrega o ambiente no momento (aviso na UX); nota em `erro` por gate precisa de diagnóstico claro (motivo no painel); troca de ambiente por papel indevido (permissoes owner/general_manager — RD21).
 
+### fase-11 — CPF/CNPJ do consumidor na NFC-e (destinatário opcional)
+- **Objetivo/valor:** o consumidor informa o CPF/CNPJ na finalização do pedido e a NFC-e sai com `destinatario` — nota fiscal identificada, sem mudar a jornada de quem não informa.
+- **Entrega macro:** campo opcional de CPF/CNPJ no checkout do delivery e no fechamento da comanda (campo novo estruturado na comanda; `customer_identifier` nome preservado), validação com `ValidTaxId`, mapper inclui `destinatario` (`documento` + nome se disponível, `indicador_ie=9`, sem endereço) quando informado, reemissão com CPF após rejeição usa o fluxo existente (reemitir só após `rejeitada` — fase-6).
+- **Critério de conclusão:** pedido com CPF válido emite NFC-e com destinatário (fake ponta a ponta); pedido sem CPF emite sem destinatário; CPF inválido é barrado antes da emissão (fail-closed); smoke real opcional em homologação (nota com CPF de teste).
+- **Dependências:** fase-5 (mapper/emissão)
+- **Não entra:** cadastro completo de cliente (`Customer` — outra feature); endereço/IE no destinatário (consumidor não contribuinte); CPF obrigatório.
+- **Riscos:** SEFAZ rejeita CPF inválido/inativado (validação local reduz; rejeição vira estado visível com reemissão); CPF do consumidor é dado pessoal (LGPD — não logar, auditoria mínima, coerente com as regras de não-vazamento das fases 3–6).
+- **Fecha a dívida fase-5 D-1** (destinatário/CPF).
+
 ## 9. Sequência, paralelismo, caminho crítico e gates
 
 ```
@@ -205,13 +217,14 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
                  ├──▶ fase-4 ───┘
                  ├──▶ fase-9 (paralela após fase-2; MLP)
                  ├──▶ fase-8 (paralela após fase-2; pós-MLP)
-                 └──▶ fase-10 (após fase-3 + fase-6; pós-MLP, pré-go-live)
+                 ├──▶ fase-10 (após fase-3 + fase-6; pós-MLP, pré-go-live)
+                 └──▶ fase-11 (após fase-5; pós-MLP, melhoria)
 ```
 
 - **Caminho crítico:** 1→2→3→5→6→7.
 - **Paralelismo real:** fase-4 com fase-3 (ambas após fase-2); fase-9 e fase-8 independentes de 3–7; fase-10 após fase-3 e fase-6.
 - **Gates:** G1 após fase-1 (cliente estável, specs 2.0.0 pinadas); G2 após fase-5 (primeira NFC-e pendente real em homologação); G3 após fase-7 (MLP completo em homologação — decisão humana de seguir para produção, RD8).
-- **MLP:** fases 1–7 + fase-9; **pós-MLP:** fase-8 (cobrança atacado) e **fase-10 (ativação de produção — pré-go-live)** (+ NFe/CCe/inutilização/contingência em fases futuras).
+- **MLP:** fases 1–7 + fase-9; **pós-MLP:** fase-8 (cobrança atacado), fase-10 (ativação de produção — pré-go-live) e **fase-11 (CPF/CNPJ na nota)** (+ NFe/CCe/inutilização/contingência em fases futuras).
 
 ## 10. Riscos, mitigação, premissas e pendências
 
@@ -252,7 +265,8 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
 | fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Implementada |
 | fase-10 | Ativação de produção (testar certificado + trocar ambiente) | [fase-10-ativacao-producao.md](fase-10-ativacao-producao.md) | Implementada |
+| fase-11 | CPF/CNPJ do consumidor na NFC-e (destinatário opcional) | - | Sem spec |
 
 ## 12. Próximo passo
 
-Retomar a execução com `sol-roda-plano`: detalhar a **`fase-10 — Ativação de produção`** com `mercurio-detalha-plano` (elegível: depende de fase-3 e fase-6, ambas `Implementada`; contratos já pinados com as rotas `PATCH /v1/emitentes/{ref}` e `POST /v1/certificados/{ref}/testar`). A `fase-8` (cobrança atacado, pós-MLP) permanece na fila.
+Detalhar a **`fase-11 — CPF/CNPJ do consumidor na NFC-e`** com `mercurio-detalha-plano` (elegível: depende de fase-5, `Implementada`; plano curto e específico — captura opcional no checkout/fechamento, validação `ValidTaxId`, `destinatario` com `indicador_ie=9`). A `fase-8` (cobrança atacado, pós-MLP) permanece na fila.
