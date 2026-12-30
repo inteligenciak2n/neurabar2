@@ -53,3 +53,4 @@
 |jupiter-cria-plano|7694748|$0.1877|2026-12-30T12:00:08-03:00|docs/plans/notaflows/notaflows-roadmap.md|roadmap|deepseek/deepseek-v4-pro#max|
 |mercurio-detalha-plano|3385566|$0.6106|2026-12-30T12:26:33-03:00|docs/plans/notaflows/fase-11-cpf-na-nota.md|fase-11|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|17349311|$0.2019|2026-12-30T12:45:40-03:00|docs/plans/notaflows/fase-11-cpf-na-nota.md|fase-11|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|11005402|$0.4005|2026-12-30T15:30:21-03:00|docs/plans/notaflows/fase-11-cpf-na-nota.md|fase-11|deepseek/deepseek-v4-pro#max|

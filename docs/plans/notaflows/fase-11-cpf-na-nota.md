@@ -1,6 +1,6 @@
 # fase-11 — CPF/CNPJ do consumidor na NFC-e (plano detalhado)
 
-> **Status: Planejada** (2026-12-30) · **Nível:** grande (dado pessoal/LGPD, contrato público NotaFlows, cruza delivery guest, salão, mapper e painel). Estados: `fluxo.md` §4 da skill. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
+> **Status: Implementada** (2026-12-30) · **Nível:** grande (dado pessoal/LGPD, contrato público NotaFlows, cruza delivery guest, salão, mapper e painel). Estados: `fluxo.md` §4 da skill. Chega a "Implementada" só após a revisão confirmar os critérios de saída com evidência (seção 8).
 
 > Parte de [notaflows-roadmap.md](notaflows-roadmap.md). Depende de: fase-5 ([spec](fase-5-emissao-nfce.md)), fase-6 (reemissão após `rejeitada`). Decisão herdada: **RD22** (confirmada), requisito §5 item 13; RD15 (destinatário inline). Base normativa: `docs/plans/notaflows/contracts/v1.yaml` schema `Destinatario`; `AGENTS.md` (i18n frontend, `DB::connection()->transaction`). Fecha a dívida **fase-5 D-1**.
 
@@ -251,14 +251,14 @@ T11.1 → T11.2 e T11.3 (paralelas) → T11.4 → T11.5. A migration (T11.1) dev
 
 ## 8. Critérios de saída
 
-- [ ] Coluna, model oculto e validação nos dois requests — verificação: `vendor/bin/sail artisan test --compact --filter='DocumentoConsumidorRequestsTest|AttendanceCustomerDocument'` → verdes
-- [ ] Captura delivery e salão antes do fechamento — verificação: `vendor/bin/sail artisan test --compact --filter='CapturaDocumentoConsumidorTest|FechamentoComCpfDisparaEmissaoComDestinatarioTest'` → 5 verdes
-- [ ] Mapper com `destinatario` correto e corpo congelado — verificação: `vendor/bin/sail artisan test --compact --filter='MontarEmissaoNfceActionTest|EmitirNfceActionTest|FiscalNotesTraducoesTest'` → verdes
-- [ ] Correção + reemissão com nova chave/corpo — verificação: `vendor/bin/sail artisan test --compact --filter='ReemissaoComDocumentoCorrigidoTest|AtualizarDocumentoConsumidorActionTest|FiscalNoteResourceTest'` → verdes
-- [ ] Sem vazamento e ponta a ponta — verificação: `vendor/bin/sail artisan test --compact --filter='DocumentoConsumidorNaoVazaTest|DocumentoConsumidorPontaAPontaTest'` → 2 verdes
-- [ ] Controle negativo: removendo `ValidTaxId` de um request, ou gravando o documento após o fechamento, ou ecoando o documento em log, a suíte falha — verificação: experimento de remoção na revisão (testes das tarefas T11.1, T11.2, T11.5)
-- [ ] Suíte e QA — verificação: `vendor/bin/sail artisan test --compact` → verde (contagem ≥ baseline + 25); `vendor/bin/sail bin pint --dirty --format agent` → sem pendências; `vendor/bin/sail npm run build` → sem erro
-- [ ] Roadmap §11 com status refletido — verificação: `grep -n "fase-11" docs/plans/notaflows/notaflows-roadmap.md` → linha com link e status da spec
+- [x] Coluna, model oculto e validação nos dois requests — verificação: `vendor/bin/sail artisan test --compact --filter='DocumentoConsumidorRequestsTest|AttendanceCustomerDocument'` → 7 passed (44 assertions)
+- [x] Captura delivery e salão antes do fechamento — verificação: `vendor/bin/sail artisan test --compact --filter='CapturaDocumentoConsumidorTest|FechamentoComCpfDisparaEmissaoComDestinatarioTest'` → 6 passed (25 assertions)
+- [x] Mapper com `destinatario` correto e corpo congelado — verificação: `vendor/bin/sail artisan test --compact --filter='MontarEmissaoNfceActionTest|EmitirNfceActionTest|FiscalNotesTraducoesTest'` → 57 passed (1779 assertions)
+- [x] Correção + reemissão com nova chave/corpo — verificação: `vendor/bin/sail artisan test --compact --filter='ReemissaoComDocumentoCorrigidoTest|AtualizarDocumentoConsumidorActionTest|FiscalNoteResourceTest'` → 13 passed (242 assertions)
+- [x] Sem vazamento e ponta a ponta — verificação: `vendor/bin/sail artisan test --compact --filter='DocumentoConsumidorNaoVazaTest|DocumentoConsumidorPontaAPontaTest'` → 2 passed (54 assertions)
+- [x] Controle negativo: removendo `ValidTaxId` de um request, ou gravando o documento após o fechamento, ou ecoando o documento em log, a suíte falha — verificação: 4 experimentos de remoção executados na revisão (E1–E4), todos fizeram a suíte falhar e foram revertidos (ver `fase-11-cpf-na-nota-code-review.md` §4)
+- [x] Suíte e QA — verificação: `vendor/bin/sail artisan test --compact` → 4 skipped, 2021 passed (17001 assertions); `vendor/bin/sail bin pint --dirty --format agent` → passed; `vendor/bin/sail npm run build` → sem erro
+- [x] Roadmap §11 com status refletido — verificação: `grep -n "fase-11" docs/plans/notaflows/notaflows-roadmap.md` → linha 268 com `Implementada`
 
 **Definição de pronto:** todos os critérios acima marcados pela revisão com evidência; nenhum achado Crítico/Alto aberto.
 
@@ -282,19 +282,19 @@ T11.1 → T11.2 e T11.3 (paralelas) → T11.4 → T11.5. A migration (T11.1) dev
 
 | Requisito | Tarefa | Artefato | Teste | Evidência |
 |---|---|---|---|---|
-| Coluna normalizada e oculta | T11.1 | migration `…add_customer_document_to_attendances_table`, `Attendance` | `AttendanceCustomerDocumentModelTest`, `…MigrationTest` | _(preenchida na revisão)_ |
-| Validar com `ValidTaxId` (CPF ou CNPJ) | T11.1 | `StoreDeliveryOrderRequest`, `StorePaymentRequest` | `DocumentoConsumidorRequestsTest` | _(preenchida na revisão)_ |
-| Captura no delivery | T11.2 | `PlaceDeliveryOrderAction`, `DeliveryCheckoutPanel.vue` | `CapturaDocumentoConsumidorTest::test_checkout_delivery_grava_documento` | _(preenchida na revisão)_ |
-| Captura no salão antes de fechar | T11.2 | `RegisterPaymentAction`, `Payment/Index.vue` | `FechamentoComCpfDisparaEmissaoComDestinatarioTest` | _(preenchida na revisão)_ |
-| `destinatario` com `indicador_ie=9`, sem endereço | T11.3 | `MontarEmissaoNfceAction` | `MontarEmissaoNfceActionTest::test_cpf_monta_destinatario_com_indicador_ie_9` | _(preenchida na revisão)_ |
-| Sem documento → sem destinatário | T11.3 | idem | `…::test_sem_documento_nao_monta_destinatario` | _(preenchida na revisão)_ |
-| Documento inválido bloqueia (fail-closed) | T11.3 | `EmissaoNfceBloqueadaException('documento_consumidor_invalido')` | `EmitirNfceActionTest::test_documento_invalido_bloqueia_sem_http` | _(preenchida na revisão)_ |
-| Corpo congelado/replay estável | T11.3 | `EmitirNfceAction` (inalterada) | `EmitirNfceActionTest::test_payload_gravado_contem_destinatario_e_replay_usa_o_mesmo_corpo` | _(preenchida na revisão)_ |
-| Correção e reemissão com nova chave | T11.4 | `AtualizarDocumentoConsumidorAction`, rota `fiscal-note.documento-consumidor` | `ReemissaoComDocumentoCorrigidoTest` | _(preenchida na revisão)_ |
-| Máscara no painel, sem payload | T11.4 | `FiscalNoteResource` | `FiscalNoteResourceTest::test_mascara_documento_e_nao_expoe_payload` | _(preenchida na revisão)_ |
-| Auditoria sem o número | T11.4 | `AuditLogger::record` | `AtualizarDocumentoConsumidorActionTest::test_auditoria_nao_contem_documento` | _(preenchida na revisão)_ |
-| Sem vazamento em log/exceção | T11.5 | — | `DocumentoConsumidorNaoVazaTest` | _(preenchida na revisão)_ |
-| Fluxo com e sem CPF | T11.5 | — | `DocumentoConsumidorPontaAPontaTest` | _(preenchida na revisão)_ |
+| Coluna normalizada e oculta | T11.1 | migration `…add_customer_document_to_attendances_table`, `Attendance` | `AttendanceCustomerDocumentModelTest`, `…MigrationTest` | T11.1 7 passed (44 assertions) |
+| Validar com `ValidTaxId` (CPF ou CNPJ) | T11.1 | `StoreDeliveryOrderRequest`, `StorePaymentRequest` | `DocumentoConsumidorRequestsTest` | T11.1 7 passed (44 assertions) |
+| Captura no delivery | T11.2 | `PlaceDeliveryOrderAction`, `DeliveryCheckoutPanel.vue` | `CapturaDocumentoConsumidorTest::test_checkout_delivery_grava_documento` | T11.2 6 passed (25 assertions) |
+| Captura no salão antes de fechar | T11.2 | `RegisterPaymentAction`, `Payment/Index.vue` | `FechamentoComCpfDisparaEmissaoComDestinatarioTest` | T11.2 6 passed (25 assertions) |
+| `destinatario` com `indicador_ie=9`, sem endereço | T11.3 | `MontarEmissaoNfceAction` | `MontarEmissaoNfceActionTest::test_cpf_monta_destinatario_com_indicador_ie_9` | T11.3 57 passed (1779 assertions) |
+| Sem documento → sem destinatário | T11.3 | idem | `…::test_sem_documento_nao_monta_destinatario` | idem |
+| Documento inválido bloqueia (fail-closed) | T11.3 | `EmissaoNfceBloqueadaException('documento_consumidor_invalido')` | `EmitirNfceActionTest::test_documento_invalido_bloqueia_sem_http` | idem |
+| Corpo congelado/replay estável | T11.3 | `EmitirNfceAction` (inalterada) | `EmitirNfceActionTest::test_payload_gravado_contem_destinatario_e_replay_usa_o_mesmo_corpo` | idem |
+| Correção e reemissão com nova chave | T11.4 | `AtualizarDocumentoConsumidorAction`, rota `fiscal-note.documento-consumidor` | `ReemissaoComDocumentoCorrigidoTest` | T11.4 13 passed (242 assertions) |
+| Máscara no painel, sem payload | T11.4 | `FiscalNoteResource` | `FiscalNoteResourceTest::test_mascara_documento_e_nao_expoe_payload` | idem |
+| Auditoria sem o número | T11.4 | `AuditLogger::record` | `AtualizarDocumentoConsumidorActionTest::test_auditoria_nao_contem_documento` | idem |
+| Sem vazamento em log/exceção | T11.5 | — | `DocumentoConsumidorNaoVazaTest` | T11.5 2 passed (54 assertions) |
+| Fluxo com e sem CPF | T11.5 | — | `DocumentoConsumidorPontaAPontaTest` | idem |
 
 ## 12. Protocolo de revisão
 
