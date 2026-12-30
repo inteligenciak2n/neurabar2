@@ -2,9 +2,12 @@
 
 namespace App\Actions\Orders;
 
+use App\Actions\NotaFlows\AgendarEmissaoAutomaticaNfceAction;
 use App\Enums\AttendanceStatus;
 use App\Models\Orders\Attendance;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class CloseAttendanceAction
 {
@@ -33,7 +36,23 @@ class CloseAttendanceAction
             'claimed_by_user_id' => null,
         ]);
 
-        return $attendance->fresh();
+        $fechada = $attendance->fresh();
+
+        if ($requirePayment) {
+            try {
+                app(AgendarEmissaoAutomaticaNfceAction::class)->execute($fechada);
+            } catch (Throwable $e) {
+                report($e);
+
+                Log::warning('notaflows.emissao.agendamento_falhou', [
+                    'venue_id' => (string) $fechada->venue_id,
+                    'attendance_id' => (string) $fechada->id,
+                    'codigo' => null,
+                ]);
+            }
+        }
+
+        return $fechada;
     }
 
     public function assertTableHasNoUnlinkedItems(Attendance $attendance): void

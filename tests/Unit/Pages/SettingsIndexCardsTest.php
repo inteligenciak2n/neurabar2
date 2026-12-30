@@ -25,6 +25,7 @@ class SettingsIndexCardsTest extends TestCase
         $this->assertSame([
             'settings.subscription.index',
             'settings.venue',
+            'settings.fiscal.edit',
             'settings.general',
             'settings.kitchen-stations.index',
             'settings.waiter-call-phrases.index',

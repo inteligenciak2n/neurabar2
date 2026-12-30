@@ -67,10 +67,34 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    fiscalNote: {
+        type: Object,
+        default: null,
+    },
 });
 
 const __ = useTranslate();
 const { hasRole } = useCheckRole();
+
+const fiscalNoteEstadoTexto = {
+    aguardando: 'Waiting',
+    enviando: 'Sending',
+    pendente: 'Pending',
+    bloqueada: 'Blocked',
+    bloqueada_provedor: 'Blocked by provider',
+    recusada: 'Rejected',
+    falhou: 'Failed',
+};
+
+const fiscalNoteLabel = computed(() => {
+    const estado = props.fiscalNote?.estado;
+
+    if (! estado) {
+        return '';
+    }
+
+    return __(fiscalNoteEstadoTexto[estado] ?? estado, {}, 'FiscalNotes');
+});
 
 const showConfirm = ref(false);
 const showOrderDetails = ref(false);
@@ -1405,6 +1429,16 @@ function formatCurrency(value) {
                     <h2 class="font-heading text-xl font-bold text-[#263445] dark:text-gray-100" data-payment-title>
                         {{ accountTitle }}
                     </h2>
+                    <span
+                        v-if="fiscalNote && attendance?.status === 'closed'"
+                        data-fiscal-note-seal
+                        class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-100"
+                    >
+                        {{ __('NFC-e', {}, 'FiscalNotes') }}: {{ fiscalNoteLabel }}
+                        <template v-if="fiscalNote.mensagem">
+                            — {{ __(fiscalNote.mensagem, {}, 'FiscalNotes') }}
+                        </template>
+                    </span>
                 </div>
                 <button
                     type="button"

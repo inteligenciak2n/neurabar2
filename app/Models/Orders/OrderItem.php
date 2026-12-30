@@ -2,6 +2,7 @@
 
 namespace App\Models\Orders;
 
+use App\Exceptions\NotaFlows\SnapshotFiscalJaGravadoException;
 use App\Models\Concerns\HasOperationalConnection;
 use App\Models\Menu\Combo;
 use App\Models\Menu\Product;
@@ -38,6 +39,8 @@ class OrderItem extends Model
             'quantity' => 'integer',
             'unit_price' => 'decimal:2',
             'ready_at' => 'datetime',
+            'fiscal_snapshot' => 'array',
+            'fiscal_snapshot_gravado_em' => 'datetime',
         ];
     }
 
@@ -74,5 +77,28 @@ class OrderItem extends Model
     public function scopeInPreparation(Builder $query): Builder
     {
         return $query->whereNull('ready_at');
+    }
+
+    public function possuiSnapshotFiscal(): bool
+    {
+        return $this->fiscal_snapshot !== null;
+    }
+
+    /**
+     * Único escritor do snapshot fiscal (T4.5, D6). Sem `$substituir`, a
+     * segunda gravação falha fechado.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function gravarSnapshotFiscal(array $snapshot, bool $substituir = false): void
+    {
+        if ($this->possuiSnapshotFiscal() && ! $substituir) {
+            throw new SnapshotFiscalJaGravadoException;
+        }
+
+        $this->forceFill([
+            'fiscal_snapshot' => $snapshot,
+            'fiscal_snapshot_gravado_em' => now(),
+        ])->save();
     }
 }

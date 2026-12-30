@@ -7,6 +7,8 @@ use App\Http\Controllers\DirectPrint\DashboardController as DirectPrintDashboard
 use App\Http\Controllers\DirectWaiter\DashboardController as DirectWaiterDashboardController;
 use App\Http\Controllers\Finance\DashboardController as FinanceDashboardController;
 use App\Http\Controllers\FiscalNote\DashboardController as FiscalNoteDashboardController;
+use App\Http\Controllers\FiscalNote\NotaDocumentoController;
+use App\Http\Controllers\FiscalNote\NotasController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Kitchen\KdsController;
 use App\Http\Controllers\Menu\CategoryController;
@@ -42,6 +44,8 @@ use App\Http\Controllers\Settings\SubscriptionUsageController;
 use App\Http\Controllers\Settings\TabController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\VenueController;
+use App\Http\Controllers\Settings\VenueFiscalCatalogController;
+use App\Http\Controllers\Settings\VenueFiscalController;
 use App\Http\Controllers\Settings\VenuePlanChangeRequestController;
 use App\Http\Controllers\Settings\VenueSettingsController;
 use App\Http\Controllers\Settings\WaiterCallPhraseController;
@@ -178,7 +182,16 @@ Route::middleware([
         Route::put('/fee-zones/{feeZone}', [DeliveryFeeZoneController::class, 'update'])->name('fee-zones.update');
         Route::delete('/fee-zones/{feeZone}', [DeliveryFeeZoneController::class, 'destroy'])->name('fee-zones.destroy');
     });
-    Route::get('/fiscal-note', [FiscalNoteDashboardController::class, 'index'])->name('fiscal-note.index')->middleware('module:fiscal_note');
+    Route::prefix('fiscal-note')->name('fiscal-note.')->middleware(['module:fiscal_note', 'role:owner,general_manager'])->group(function () {
+        Route::get('/', [FiscalNoteDashboardController::class, 'index'])->name('index');
+        Route::post('/comandas/{attendance}/emitir', [NotasController::class, 'emitir'])->name('emitir');
+        Route::post('/notas/{fiscalNote}/reenviar', [NotasController::class, 'reenviar'])->name('reenviar');
+        Route::post('/notas/{fiscalNote}/reemitir', [NotasController::class, 'reemitir'])->name('reemitir');
+        Route::post('/notas/{fiscalNote}/sincronizar', [NotasController::class, 'sincronizar'])->middleware('throttle:10,1')->name('notas.sincronizar');
+        Route::post('/notas/{fiscalNote}/cancelamento', [NotasController::class, 'cancelar'])->middleware('throttle:5,1')->name('notas.cancelamento');
+        Route::get('/notas/{fiscalNote}/xml', [NotaDocumentoController::class, 'xml'])->middleware('throttle:30,1')->name('notas.xml');
+        Route::get('/notas/{fiscalNote}/pdf', [NotaDocumentoController::class, 'pdf'])->middleware('throttle:30,1')->name('notas.pdf');
+    });
     Route::get('/voice-command', [VoiceCommandDashboardController::class, 'index'])->name('voice-command.index')->middleware('module:voice_command');
     Route::get('/production', [ProductionDashboardController::class, 'index'])->name('production.index')->middleware(['module:production_dashboard', 'role:owner,general_manager,section_manager']);
     Route::get('/finance', [FinanceDashboardController::class, 'index'])->name('finance.index')->middleware(['module:financial_dashboard', 'role:owner,general_manager']);
@@ -288,5 +301,25 @@ Route::middleware([
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+
+        Route::prefix('fiscal')->name('fiscal.')->middleware(['module:fiscal_note', 'role:owner,general_manager'])->group(function () {
+            Route::get('/', [VenueFiscalController::class, 'edit'])->name('edit');
+            Route::put('/', [VenueFiscalController::class, 'update'])->name('update');
+            Route::post('/emitente', [VenueFiscalController::class, 'emitente'])->name('emitente');
+            Route::post('/certificado', [VenueFiscalController::class, 'certificado'])->name('certificado');
+            Route::post('/certificado/testar', [VenueFiscalController::class, 'testarCertificado'])->middleware('throttle:5,1')->name('certificado.testar');
+            Route::put('/ambiente', [VenueFiscalController::class, 'ambiente'])->middleware('throttle:5,1')->name('ambiente');
+            Route::put('/csc', [VenueFiscalController::class, 'csc'])->name('csc');
+            Route::put('/gatilhos', [VenueFiscalController::class, 'gatilhos'])->name('gatilhos');
+            Route::get('/situacao', [VenueFiscalController::class, 'situacao'])->name('situacao');
+
+            Route::prefix('catalogo')->name('catalogo.')->group(function () {
+                Route::get('/', [VenueFiscalCatalogController::class, 'index'])->name('index');
+                Route::put('/padroes', [VenueFiscalCatalogController::class, 'padroes'])->name('padroes');
+                Route::put('/produtos/{product}', [VenueFiscalCatalogController::class, 'atualizarProduto'])->name('produtos.update');
+                Route::put('/combos/{combo}', [VenueFiscalCatalogController::class, 'atualizarCombo'])->name('combos.update');
+                Route::put('/lote', [VenueFiscalCatalogController::class, 'lote'])->name('lote');
+            });
+        });
     });
 });

@@ -34,4 +34,17 @@ class ProductFactory extends Factory
     {
         return $this->state(['active' => false]);
     }
+
+    public function comDadosFiscais(): static
+    {
+        return $this->state([
+            'ncm' => '21069090',
+            'cfop' => '5102',
+            'unidade' => 'UN',
+            'origem' => 0,
+            'csosn' => '102',
+            'perfil_tributario' => 'padrao',
+            'gtin' => null,
+        ]);
+    }
 }

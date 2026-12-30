@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\NotaFlowsWebhookController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\TranslationsController;
 use App\Models\Tenant\PlanCatalog;
@@ -55,3 +56,13 @@ Route::post('/webhooks/payment/{gateway}', PaymentWebhookController::class)
     ->whereIn('gateway', config('subscription.payment.supported_gateways', ['asaas']))
     ->middleware('throttle:300,1')
     ->name('api.webhooks.payment');
+
+Route::post('/notaflows/webhooks/vinculos/{vinculo}', [NotaFlowsWebhookController::class, 'vinculo'])
+    ->whereUuid('vinculo')
+    ->middleware('throttle:notaflows-webhook')
+    ->name('api.notaflows.webhooks.vinculo');
+
+Route::post('/notaflows/webhooks/transferencias/{transferencia}', [NotaFlowsWebhookController::class, 'transferencia'])
+    ->whereUuid('transferencia')
+    ->middleware('throttle:notaflows-webhook')
+    ->name('api.notaflows.webhooks.transferencia');

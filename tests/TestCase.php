@@ -113,6 +113,7 @@ abstract class TestCase extends BaseTestCase
     private const OPERATIONAL_TABLES = [
         'kitchen_stations',
         'venue_settings',
+        'venue_fiscal_settings',
         'preparation_statuses',
         'service_locations',
         'menus',
@@ -145,6 +146,7 @@ abstract class TestCase extends BaseTestCase
         'delivery_fee_zones',
         'delivery_orders',
         'delivery_order_payment_methods',
+        'fiscal_notes',
     ];
 
     /** Resolve a conexão correta para a tabela: operacional ou saas. */
