@@ -60,4 +60,22 @@ Working tree limpa após os experimentos (`git status --short` vazio; `HEAD` ina
 | Experimento remoção `role:` → `test_papeis_sem_permissao_recebem_403` | falha esperada (302≠403); restaurado |
 | Experimento remoção restrição `erro`+`producao` → `test_gate_so_em_producao` | falha esperada; restaurado |
 | `test -f runbook-ativacao-producao.md` e `grep -c FISCAL_PRODUCAO_HABILITADA` | `ok` / `3` (pass) |
-| Smoke real (`notaflows:smoke-ativacao …`) | **não executado — gate humano** |
+| Smoke real (`notaflows:smoke-ativacao …`) | **não executado — gate humano** (ver seção 6) |
+
+## 6. Fechamento do smoke real (2026-12-30)
+
+Re-revisão em modo de fechamento, escopo mínimo: o critério de saída §8 do smoke real. O smoke foi executado pela Sol em homologação (venue Cardinal `01a29da1-30c8-7232-9e41-cd425a93927f`, driver real), 2026-12-30:
+
+| Passo | Comando | Resultado observado |
+|---|---|---|
+| Testar certificado | `notaflows:smoke-ativacao <venue> --testar` | **exit 0** · `testar: ok` · `testado_em: 2026-12-30T13:58:27+00:00` (certificado testado contra a SEFAZ de homologação e `testado_em` gravado no provedor) |
+| Ida/volta | `notaflows:smoke-ativacao <venue> --ida-volta --confirmo-chave-global-desligada` | **exit 0** · `ambiente_anterior: homologacao` · `ambiente: producao` (PATCH aceito) · `ambiente_final: homologacao` (volta aceita) — **sem emissão de nota** |
+
+Confirmação de `FISCAL_PRODUCAO_HABILITADA` desligada fornecida pelo usuário (NotaFlows); gatilhos do venue em manual (guarda D11 respeitada).
+
+**Veredito final: APROVADO (`Implementada`).** O critério de saída do smoke real está cumprido com evidência executada; não há achados abertos. Estado da spec aplicado: `Planejada` → `Implementada`; linha `fase-10` do índice do roadmap → `Implementada`; checkboxes da §8 marcados e coluna `Evidência` da §11 preenchida.
+
+**Pendências restantes (não bloqueiam — dívidas registradas na §10 da spec):**
+- **D-3** — formato real do `motivo` dos gates de produção: não observável no smoke (não houve nota em `erro` em produção); classificação continua defensiva por tokens exatos, degradando para "sem classificação" com `motivo_provedor` preservado.
+- **D-1** (edição de dados cadastrais via PATCH) e **D-2** (substituir/revogar/renovar certificado) — remanescentes para fase futura.
+- **D-4/D-5/D-6** — ambiente não cacheado; pré-requisitos da plataforma só informados; classificação monitorada no smoke (sem ação nesta fase).

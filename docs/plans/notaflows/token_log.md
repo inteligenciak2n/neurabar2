@@ -47,3 +47,4 @@
 |mercurio-detalha-plano|3944879|$1.0144|2026-12-30T10:17:32-03:00|docs/plans/notaflows/fase-10-ativacao-producao.md|fase-10|deepseek/deepseek-v4-pro#max|
 |marte-implementa-plano|25063575|$0.2494|2026-12-30T10:37:32-03:00|docs/plans/notaflows/fase-10-ativacao-producao.md|fase-10|deepseek/deepseek-v4-pro#max|
 |venus-revisa-plano|3941974|$0.1855|2026-12-30T10:46:06-03:00|docs/plans/notaflows/fase-10-ativacao-producao.md|fase-10|deepseek/deepseek-v4-pro#max|
+|venus-revisa-plano|3642554|$0.1233|2026-12-30T11:03:54-03:00|docs/plans/notaflows/fase-10-ativacao-producao.md|fase-10|deepseek/deepseek-v4-pro#max|

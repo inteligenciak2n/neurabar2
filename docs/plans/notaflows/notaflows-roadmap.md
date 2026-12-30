@@ -251,7 +251,7 @@ fase-1 ──▶ fase-2 ──▶ fase-3 ──▶ fase-5 ──▶ fase-6 ─�
 | fase-7 | Cancelamento de NFC-e | [fase-7-cancelamento-nfce.md](fase-7-cancelamento-nfce.md) | Implementada |
 | fase-8 | Cobrança atacado (repasse e teto) | - | Sem spec |
 | fase-9 | Transferência de organização existente (cliente já na NotaFlows) | [fase-9-transferencia-organizacao-existente.md](fase-9-transferencia-organizacao-existente.md) | Implementada |
-| fase-10 | Ativação de produção (testar certificado + trocar ambiente) | [fase-10-ativacao-producao.md](fase-10-ativacao-producao.md) | Em revisão |
+| fase-10 | Ativação de produção (testar certificado + trocar ambiente) | [fase-10-ativacao-producao.md](fase-10-ativacao-producao.md) | Implementada |
 
 ## 12. Próximo passo
 
